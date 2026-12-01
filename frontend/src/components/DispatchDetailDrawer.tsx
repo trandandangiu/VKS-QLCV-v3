@@ -131,6 +131,7 @@ export const DispatchDetailDrawer: React.FC<DispatchDetailDrawerProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [form, setForm] = useState({
+    soCongVan: '',
     tenCongVan: '',
     donViBanHanh: '',
     ngayVanBan: '',
@@ -157,6 +158,7 @@ export const DispatchDetailDrawer: React.FC<DispatchDetailDrawerProps> = ({
     setIsDirty(false);
     if (dispatch) {
       setForm({
+        soCongVan: dispatch.soCongVan || '',
         tenCongVan: dispatch.tenCongVan || '',
         donViBanHanh: dispatch.donViBanHanh || '',
         ngayVanBan: toDateInput(dispatch.ngayVanBan),
@@ -280,8 +282,10 @@ export const DispatchDetailDrawer: React.FC<DispatchDetailDrawerProps> = ({
     setIsEditing(false);
     setIsDirty(false);
     setForm({
+      soCongVan: d.soCongVan || '',
       tenCongVan: d.tenCongVan || '',
       donViBanHanh: d.donViBanHanh || '',
+      ngayVanBan: toDateInput(d.ngayVanBan),
       hanBaoCaoXuLy: toDateInput(d.hanBaoCaoXuLy),
       ghiChu: d.ghiChu || '',
       assignedPvtId: d.assignedPvtId || '',
@@ -293,6 +297,10 @@ export const DispatchDetailDrawer: React.FC<DispatchDetailDrawerProps> = ({
 
   const handleSave = async () => {
     if (!onUpdate) return;
+    if (!form.soCongVan.trim()) {
+      showToast('Vui lòng nhập Số / Ký hiệu văn bản', 'error');
+      return;
+    }
     if (!form.tenCongVan.trim()) {
       showToast('Vui lòng nhập nội dung công văn', 'error');
       return;
@@ -307,6 +315,7 @@ export const DispatchDetailDrawer: React.FC<DispatchDetailDrawerProps> = ({
 
       // 1. Update các field cơ bản
       const payload: Partial<Dispatch> = {
+        soCongVan: form.soCongVan.trim(),
         tenCongVan: form.tenCongVan.trim(),
         donViBanHanh: form.donViBanHanh.trim(),
         ngayVanBan: form.ngayVanBan || undefined,
@@ -596,6 +605,22 @@ export const DispatchDetailDrawer: React.FC<DispatchDetailDrawerProps> = ({
                 ) : null
               }
             >
+              <Field label="Số / Ký hiệu văn bản">
+                {isEditing ? (
+                  <input
+                    type="text"
+                    value={form.soCongVan}
+                    onChange={e => updateField('soCongVan', e.target.value)}
+                    className={`${inputCls} font-mono font-bold`}
+                    placeholder="VD: 14588/STP-THPL"
+                  />
+                ) : (
+                  <span className="font-mono font-bold text-slate-900">
+                    {d.soCongVan || '—'}
+                  </span>
+                )}
+              </Field>
+
               <Field label="Nội dung">
                 {isEditing ? (
                   <textarea

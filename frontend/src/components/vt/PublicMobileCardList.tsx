@@ -11,32 +11,29 @@ import {
   Building2,
   Flame,
   ChevronRight,
+  Edit3,
+  Trash2,
 } from 'lucide-react';
 import { Dispatch, DispatchStatus, UrgencyLevel } from '../../types/dispatch';
 import { isChuyenDe } from '../../utils/chuyenDe';
+import { formatDate } from '../../utils/format';
+import { resolveDispatchStatus, getLoaiVanBanLabel } from '../../services/excelService';
 
 interface PublicMobileCardListProps {
   dispatches: Dispatch[];
   onSelectDispatch: (d: Dispatch) => void;
   onViewFiles?: (d: Dispatch) => void;
   selectedPvtId?: string | null;
+  selectedIds?: string[];
+  onToggleSelectRow?: (id: string) => void;
+  onEdit?: (d: Dispatch) => void;
+  onDelete?: (d: Dispatch) => void;
 }
 
 // ============================================
 // HELPERS
 // ============================================
-const formatDateVN = (val?: string | null): string => {
-  if (!val) return '—';
-  try {
-    const d = new Date(val);
-    if (isNaN(d.getTime())) return val;
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    return `${dd}/${mm}/${d.getFullYear()}`;
-  } catch {
-    return val;
-  }
-};
+const formatDateVN = (val?: string | null): string => formatDate(val) || '—';
 
 /** Tính số ngày còn lại đến hạn. Trả về null nếu không có hạn/đã hoàn thành. */
 const getDaysLeft = (d: Dispatch): number | null => {
@@ -61,7 +58,8 @@ interface StatusDisplay {
 }
 
 const getStatusDisplay = (d: Dispatch): StatusDisplay => {
-  if (d.trangThai === 'HOAN_THANH') {
+  const resolved = resolveDispatchStatus(d);
+  if (resolved === 'HOAN_THANH') {
     return { label: 'Hoàn thành', tone: 'done' };
   }
 
@@ -71,6 +69,8 @@ const getStatusDisplay = (d: Dispatch): StatusDisplay => {
     if (days === 0) return { label: 'Đến hạn hôm nay', tone: 'overdue' };
     if (days <= 7) return { label: `Còn ${days} ngày`, tone: 'warning' };
   }
+  if (resolved === 'QUA_HAN') return { label: 'Quá hạn', tone: 'overdue' };
+  if (resolved === 'SAP_DEN_HAN') return { label: 'Sắp đến hạn', tone: 'warning' };
 
   // Map workflow status
   const map: Partial<Record<DispatchStatus, StatusDisplay>> = {
@@ -118,6 +118,10 @@ export const PublicMobileCardList: React.FC<PublicMobileCardListProps> = ({
   dispatches,
   onSelectDispatch,
   onViewFiles,
+  selectedIds,
+  onToggleSelectRow,
+  onEdit,
+  onDelete,
 }) => {
   if (!dispatches || dispatches.length === 0) {
     return (
@@ -133,35 +137,54 @@ export const PublicMobileCardList: React.FC<PublicMobileCardListProps> = ({
         const cd = isChuyenDe(d);
         const status = getStatusDisplay(d);
         const tone = statusToneMap[status.tone];
-        const days = getDaysLeft(d);
+        const isSelected = Boolean(selectedIds?.includes(d.id));
+        const loaiLabel = getLoaiVanBanLabel((d as any).loaiCongVan);
 
         return (
           <article
             key={d.id}
             onClick={() => onSelectDispatch(d)}
             className={`relative bg-white rounded-xl border ${
-              cd ? 'border-teal-200' : 'border-slate-200'
+              isSelected
+                ? 'border-red-500 ring-1 ring-red-500/30 bg-red-50/15'
+                : cd
+                  ? 'border-teal-200'
+                  : 'border-slate-200'
             } shadow-xs hover:shadow-md active:scale-[0.99] transition-all cursor-pointer overflow-hidden`}
           >
             {/* Thanh màu bên trái theo tone */}
             <div className={`absolute left-0 top-0 bottom-0 w-1 ${tone.dot}`} />
 
             <div className="pl-3 pr-3 py-2.5">
-              {/* ═══ HÀNG 1: Số CV + badge loại + urgency ═══ */}
-              <div className="flex items-start gap-2 mb-1.5 flex-wrap">
+              {/* ═══ HÀNG 1: Checkbox + Số CV + badge loại + urgency ═══ */}
+              <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                {onToggleSelectRow && (
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onClick={e => e.stopPropagation()}
+                    onChange={() => onToggleSelectRow(d.id)}
+                    className="w-4 h-4 rounded border-slate-300 accent-[#B71C1C] cursor-pointer shrink-0"
+                    aria-label={`Chọn ${d.soCongVan}`}
+                  />
+                )}
                 <span className="font-mono font-bold text-[11px] text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
                   {d.soCongVan || '—'}
                 </span>
 
-                {cd && (
+                {cd ? (
                   <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-teal-100 text-teal-800 border border-teal-200 uppercase">
                     Chuyên đề
                   </span>
-                )}
+                ) : loaiLabel ? (
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                    {loaiLabel}
+                  </span>
+                ) : null}
 
                 {getUrgencyBadge(d.mucDoKhan)}
 
-                <ChevronRight className="w-3.5 h-3.5 text-slate-300 ml-auto shrink-0 mt-0.5" />
+                <ChevronRight className="w-3.5 h-3.5 text-slate-300 ml-auto shrink-0" />
               </div>
 
               {/* ═══ HÀNG 2: Nội dung ═══ */}
@@ -222,19 +245,52 @@ export const PublicMobileCardList: React.FC<PublicMobileCardListProps> = ({
                 </span>
               </div>
 
-              {/* ═══ Nút xem file (nếu có) ═══ */}
-              {onViewFiles && (
-                <button
-                  type="button"
-                  onClick={e => {
-                    e.stopPropagation();
-                    onViewFiles(d);
-                  }}
-                  className="mt-2 inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-indigo-600 hover:bg-indigo-50 rounded transition cursor-pointer"
-                >
-                  <Paperclip className="w-3 h-3" />
-                  Xem file đính kèm
-                </button>
+              {/* ═══ Thanh hành động nhanh cho Mobile (File / Sửa / Xóa) ═══ */}
+              {(onViewFiles || onEdit || onDelete) && (
+                <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-2 flex-wrap">
+                  {onViewFiles && (
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.stopPropagation();
+                        onViewFiles(d);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition cursor-pointer"
+                    >
+                      <Paperclip className="w-3 h-3" />
+                      File đính kèm
+                    </button>
+                  )}
+
+                  <div className="ml-auto flex items-center gap-1.5">
+                    {onEdit && (
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          onEdit(d);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition cursor-pointer"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        Sửa
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          onDelete(d);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Xóa
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           </article>

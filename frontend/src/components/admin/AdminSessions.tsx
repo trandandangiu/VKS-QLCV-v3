@@ -12,6 +12,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { useAdminSessions } from '../../hooks/admin/useAdminSessions';
+import { formatDateTimeVN } from '../../utils/format';
 
 const getDeviceIcon = (deviceType?: string, userAgent?: string): React.ElementType => {
   const ua = (userAgent || '').toLowerCase();
@@ -22,14 +23,7 @@ const getDeviceIcon = (deviceType?: string, userAgent?: string): React.ElementTy
 };
 
 const formatDateTime = (dateStr: string): string => {
-  const d = new Date(dateStr);
-  const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000);
-  const day = String(vn.getUTCDate()).padStart(2, '0');
-  const month = String(vn.getUTCMonth() + 1).padStart(2, '0');
-  const year = vn.getUTCFullYear();
-  const hour = String(vn.getUTCHours()).padStart(2, '0');
-  const min = String(vn.getUTCMinutes()).padStart(2, '0');
-  return `${hour}:${min} ${day}/${month}/${year}`;
+  return formatDateTimeVN(dateStr).shortFull;
 };
 
 export const AdminSessions: React.FC = () => {

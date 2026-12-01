@@ -4,6 +4,7 @@ import { formatDate } from '../../utils/format';
 import {
   Clock, AlertTriangle, CheckCircle2, Building2,
   Paperclip, Target, UserCheck, CornerDownRight, FileText,
+  Edit3, Trash2,
 } from 'lucide-react';
 import { Dispatch } from '../../types/dispatch';
 import { resolveDispatchStatus, calculateTimeRemaining } from '../../services/excelService';
@@ -17,6 +18,11 @@ interface Props {
   onSelectDispatch?: (d: Dispatch) => void;
   showFileColumn?: boolean;
   onViewFiles?: (d: Dispatch) => void;
+  onEdit?: (d: Dispatch) => void;
+  onDelete?: (d: Dispatch) => void;
+  selectedIds?: string[];
+  onToggleSelectRow?: (id: string) => void;
+  onToggleSelectAll?: () => void;
 }
 
 interface DepartmentOption {
@@ -72,6 +78,11 @@ export const PublicDesktopTable: React.FC<Props> = ({
   onSelectDispatch,
   showFileColumn = true,
   onViewFiles,
+  onEdit,
+  onDelete,
+  selectedIds,
+  onToggleSelectRow,
+  onToggleSelectAll,
 }) => {
   // ⭐ Load departments để map roomCode → tên phòng
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
@@ -252,8 +263,14 @@ export const PublicDesktopTable: React.FC<Props> = ({
     );
   };
 
-  // ⭐ Số cột: 10 cột cơ bản + 1 cột File = 11
-  const totalCols = 11 + (showFileColumn ? 1 : 0);
+  const showSelectColumn = Boolean(selectedIds && onToggleSelectRow);
+  const isAllSelected =
+    showSelectColumn &&
+    dispatches.length > 0 &&
+    dispatches.every(d => selectedIds!.includes(d.id));
+  const showActionColumn = Boolean(onEdit || onDelete);
+  // ⭐ Số cột: 11 cột cơ bản + Checkbox + File + Thao tác (nếu có)
+  const totalCols = 11 + (showSelectColumn ? 1 : 0) + (showFileColumn ? 1 : 0) + (showActionColumn ? 1 : 0);
 
   return (
     <div
@@ -263,6 +280,20 @@ export const PublicDesktopTable: React.FC<Props> = ({
       <table className="w-full text-left border-collapse table-fixed min-w-[1500px]">
         <thead className="sticky top-0 z-10 shadow-2xs">
           <tr className="border-b-2 border-red-900 text-white">
+            {showSelectColumn && (
+              <th
+                rowSpan={2}
+                className="w-[3%] px-1.5 py-3 border-r-2 border-red-800 select-none text-center align-middle bg-[#B71C1C]"
+              >
+                <input
+                  type="checkbox"
+                  checked={isAllSelected}
+                  onChange={() => onToggleSelectAll?.()}
+                  className="w-3.5 h-3.5 rounded border-white/60 accent-amber-400 cursor-pointer"
+                  title="Chọn / Bỏ chọn tất cả"
+                />
+              </th>
+            )}
             <th
               rowSpan={2}
               className="w-[3%] px-1.5 py-3 text-[10px] font-bold uppercase tracking-wide border-r-2 border-red-800 select-none text-center align-middle bg-[#B71C1C]"
@@ -332,9 +363,17 @@ export const PublicDesktopTable: React.FC<Props> = ({
             {showFileColumn && (
               <th
                 rowSpan={2}
-                className="w-[3%] px-1.5 py-3 text-[10px] font-bold uppercase tracking-wide select-none text-center align-middle bg-[#B71C1C]"
+                className={`w-[3%] px-1.5 py-3 text-[10px] font-bold uppercase tracking-wide select-none text-center align-middle bg-[#B71C1C] ${showActionColumn ? 'border-r-2 border-red-800' : ''}`}
               >
                 File
+              </th>
+            )}
+            {showActionColumn && (
+              <th
+                rowSpan={2}
+                className="w-[6%] px-1.5 py-3 text-[10px] font-bold uppercase tracking-wide select-none text-center align-middle bg-[#B71C1C]"
+              >
+                Thao tác
               </th>
             )}
           </tr>
@@ -383,6 +422,21 @@ export const PublicDesktopTable: React.FC<Props> = ({
                     }`}
                   title="Bấm để xem chi tiết"
                 >
+                  {showSelectColumn && (
+                    <td
+                      className="px-1.5 py-4 text-center border-r border-slate-100 align-middle"
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedIds!.includes(disp.id)}
+                        onChange={() => onToggleSelectRow?.(disp.id)}
+                        className="w-3.5 h-3.5 rounded border-slate-300 accent-[#B71C1C] cursor-pointer"
+                        title="Chọn văn bản này"
+                      />
+                    </td>
+                  )}
+
                   {/* 1. STT */}
                   <td className="px-1.5 py-4 text-center border-r border-slate-100 text-slate-600 font-bold text-sm align-middle">
                     {(currentPage - 1) * pageSize + idx + 1}
@@ -469,7 +523,7 @@ export const PublicDesktopTable: React.FC<Props> = ({
 
                   {/* 11. File */}
                   {showFileColumn && (
-                    <td className="px-1.5 py-4 align-middle text-center">
+                    <td className={`px-1.5 py-4 align-middle text-center ${showActionColumn ? 'border-r border-slate-100' : ''}`}>
                       {fileCount === 0 ? (
                         <span className="text-slate-300 text-[10px]">—</span>
                       ) : (
@@ -486,6 +540,40 @@ export const PublicDesktopTable: React.FC<Props> = ({
                           {fileCount}
                         </button>
                       )}
+                    </td>
+                  )}
+
+                  {/* 12. Thao tác (chỉ hiển thị khi truyền onEdit/onDelete — ví dụ Admin) */}
+                  {showActionColumn && (
+                    <td className="px-1.5 py-4 align-middle text-center">
+                      <div className="inline-flex items-center justify-center gap-1">
+                        {onEdit && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              onEdit(disp);
+                            }}
+                            className="p-1.5 rounded-lg text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition cursor-pointer"
+                            title="Chỉnh sửa văn bản"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {onDelete && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              onDelete(disp);
+                            }}
+                            className="p-1.5 rounded-lg text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer"
+                            title="Xóa văn bản"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>

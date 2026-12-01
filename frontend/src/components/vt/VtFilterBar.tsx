@@ -12,6 +12,7 @@ import {
   Clock,
   ArrowUp,
   ArrowDown,
+  Calendar,
 } from 'lucide-react';
 import { User } from '../../types/auth';
 import { VtFilters, DEFAULT_VT_FILTERS } from '../../types/vt';
@@ -39,11 +40,11 @@ const GENERAL_SORT_OPTIONS = [
   { value: 'oldest', label: 'Cũ nhất' },
 ];
 
-// ⭐ Sort theo trạng thái tiến độ
+// ⭐ Lọc theo trạng thái tiến độ
 const STATUS_SORT_OPTIONS = [
-
-  { value: 'sort_status_overdue_first', label: 'Quá hạn ' },
-  { value: 'sort_status_completed_last', label: 'Hoàn thành ' },
+  { value: 'sort_status_overdue_first', label: 'Quá hạn' },
+  { value: 'sort_status_in_progress', label: 'Đang xử lý' },
+  { value: 'sort_status_completed_last', label: 'Hoàn thành' },
 ];
 
 export const VtFilterBar: React.FC<VtFilterBarProps> = ({
@@ -62,6 +63,7 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
   const [showSortDonViDropdown, setShowSortDonViDropdown] = useState(false);
   const [showSortPvtDropdown, setShowSortPvtDropdown] = useState(false);
   const [showSortStatusDropdown, setShowSortStatusDropdown] = useState(false);
+  const [showYearDropdown, setShowYearDropdown] = useState(false);
 
   const loaiDropdownRef = useRef<HTMLDivElement>(null);
   const pvtDropdownRef = useRef<HTMLDivElement>(null);
@@ -70,6 +72,7 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
   const sortDonViRef = useRef<HTMLDivElement>(null);
   const sortPvtRef = useRef<HTMLDivElement>(null);
   const sortStatusRef = useRef<HTMLDivElement>(null);
+  const yearDropdownRef = useRef<HTMLDivElement>(null);
 
   // ⭐ Extract danh sách động
   const dynamicOptions = useMemo(() => {
@@ -111,11 +114,22 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
       else statusCount.DANG_XU_LY++;
     });
 
+    const yearSet = new Set<string>([String(new Date().getFullYear())]);
+    safeDispatches.forEach(d => {
+      const raw = (d as any).ngayVanBan || d.ngayGui || d.ngayPhatHanh || d.createdAt;
+      if (raw) {
+        const m = String(raw).match(/^(\d{4})/);
+        if (m) yearSet.add(m[1]);
+      }
+    });
+    const yearList = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+
     return {
       loaiVanBan: loaiVanBanList,
       donVi: donViList,
       pvt: pvtListDynamic,
       statusCount,
+      years: yearList,
     };
   }, [dispatches, pvtList]);
 
@@ -131,6 +145,7 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
         { ref: sortDonViRef, setter: setShowSortDonViDropdown },
         { ref: sortPvtRef, setter: setShowSortPvtDropdown },
         { ref: sortStatusRef, setter: setShowSortStatusDropdown },
+        { ref: yearDropdownRef, setter: setShowYearDropdown },
       ];
       refs.forEach(({ ref, setter }) => {
         if (ref.current && !ref.current.contains(target)) setter(false);
@@ -181,6 +196,8 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
   const isSortingByStatus = currentSortMode.startsWith('sort_status');
   const isDesc = currentSortMode.includes('_desc_');
 
+  const currentYearFilter = filters.year || 'ALL';
+
   const hasActiveFilter =
     filters.searchQuery !== '' ||
     filters.pvtIds.length > 0 ||
@@ -188,6 +205,7 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
     filters.dateFrom ||
     filters.dateTo ||
     filters.loaiVanBan !== 'ALL' ||
+    currentYearFilter !== 'ALL' ||
     currentSortMode !== 'newest';
 
   const congVanCount = Math.max(0, totalResults - chuyenDeCount);
@@ -195,23 +213,37 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
   const btnBase =
     'inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap';
 
-  // ⭐ Class chung cho dropdown container (giống hệt filter dropdown)
+  // ⭐ Class chung cho dropdown container: Desktop dropdown / Mobile Bottom Sheet không tràn viền
   const dropdownClass =
-    'absolute top-full left-0 mt-1 w-56 bg-white rounded-lg shadow-xl border border-slate-200 z-50 overflow-hidden py-1 max-h-80 overflow-y-auto';
+    'fixed inset-x-0 bottom-0 sm:inset-auto sm:absolute sm:top-full sm:left-0 sm:mt-1 sm:w-64 bg-white rounded-t-2xl sm:rounded-lg shadow-2xl sm:shadow-xl border border-slate-200 z-50 overflow-hidden py-2 sm:py-1 max-h-[65vh] sm:max-h-80 overflow-y-auto pb-6 sm:pb-1';
 
-  // ⭐ Class cho mỗi item trong dropdown
-  const itemClass = (isActive: boolean, activeColor: string = 'blue') =>
-    `w-full flex items-center gap-2 px-3 py-2 text-left text-xs transition cursor-pointer ${isActive
-      ? `bg-${activeColor}-50 text-${activeColor}-900 font-bold`
-      : 'hover:bg-slate-50 text-slate-700 font-medium'
-    }`;
+  const anyDropdownOpen =
+    showSortLoaiVBDropdown ||
+    showSortDonViDropdown ||
+    showSortPvtDropdown ||
+    showSortStatusDropdown ||
+    showYearDropdown;
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5">
+      {/* Backdrop cho Bottom Sheet trên Mobile */}
+      {anyDropdownOpen && (
+        <div
+          className="sm:hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-40"
+          onClick={() => {
+            setShowSortLoaiVBDropdown(false);
+            setShowSortDonViDropdown(false);
+            setShowSortPvtDropdown(false);
+            setShowSortStatusDropdown(false);
+            setShowYearDropdown(false);
+          }}
+        />
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
 
         {/* ── Ô TÌM KIẾM ── */}
-        <div className="relative flex-1 min-w-[220px]">
+        <div className="relative w-full sm:flex-1 sm:min-w-[220px]">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -228,89 +260,6 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          )}
-        </div>
-
-        {/* ── FILTER LOẠI VĂN BẢN ── */}
-        <div className="relative" ref={loaiDropdownRef}>
-          <button
-            type="button"
-            onClick={() => setShowLoaiDropdown(prev => !prev)}
-            className={`${btnBase} ${filters.loaiVanBan !== 'ALL'
-                ? 'bg-red-50 text-red-800 border-red-300'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
-              }`}
-          >
-            <span>{currentLoaiOption.label}</span>
-            <ChevronDown className={`w-3.5 h-3.5 transition ${showLoaiDropdown ? 'rotate-180' : ''}`} />
-          </button>
-
-          {showLoaiDropdown && (
-            <div className="absolute top-full left-0 mt-1 w-44 bg-white rounded-lg shadow-xl border border-slate-200 z-50 overflow-hidden py-1">
-              {LOAI_VAN_BAN_FILTER_OPTIONS.map(opt => {
-                const isActive = filters.loaiVanBan === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      update({ loaiVanBan: opt.value as any });
-                      setShowLoaiDropdown(false);
-                    }}
-                    className={`w-full flex items-center gap-2 px-3 py-2 text-left text-xs transition cursor-pointer ${isActive
-                        ? 'bg-red-50 text-red-900 font-bold'
-                        : 'hover:bg-slate-50 text-slate-700 font-medium'
-                      }`}
-                  >
-                    <span className="flex-1">{opt.label}</span>
-                    {isActive && <Check className="w-3.5 h-3.5 text-red-600" strokeWidth={3} />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* ── SORT CHUNG ── */}
-        <div className="relative" ref={generalSortRef}>
-          <button
-            type="button"
-            onClick={() => setShowGeneralSortDropdown(prev => !prev)}
-            className={`${btnBase} ${!isSortingByLoaiVB && !isSortingByDonVi && !isSortingByPvt && !isSortingByStatus && currentSortMode !== 'newest'
-                ? 'bg-blue-50 text-blue-800 border-blue-300'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
-              }`}
-          >
-            <ArrowUpDown className="w-3.5 h-3.5" />
-            <span>
-              {GENERAL_SORT_OPTIONS.find(o => o.value === currentSortMode)?.label || 'Mới nhất'}
-            </span>
-            <ChevronDown className={`w-3.5 h-3.5 transition ${showGeneralSortDropdown ? 'rotate-180' : ''}`} />
-          </button>
-
-          {showGeneralSortDropdown && (
-            <div className="absolute top-full left-0 mt-1 w-48 bg-white rounded-lg shadow-xl border border-slate-200 z-50 overflow-hidden py-1">
-              {GENERAL_SORT_OPTIONS.map(opt => {
-                const isActive = currentSortMode === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      update({ sortMode: opt.value as any });
-                      setShowGeneralSortDropdown(false);
-                    }}
-                    className={`w-full flex items-center gap-2 px-3 py-2 text-left text-xs transition cursor-pointer ${isActive
-                        ? 'bg-blue-50 text-blue-900 font-bold'
-                        : 'hover:bg-slate-50 text-slate-700 font-medium'
-                      }`}
-                  >
-                    <span className="flex-1">{opt.label}</span>
-                    {isActive && <Check className="w-3.5 h-3.5 text-blue-600" strokeWidth={3} />}
-                  </button>
-                );
-              })}
-            </div>
           )}
         </div>
 
@@ -514,9 +463,9 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
           </button>
 
           {showSortStatusDropdown && (
-            <div className="absolute top-full left-0 mt-1 w-80 bg-white rounded-lg shadow-xl border border-slate-200 z-50 overflow-hidden py-1">
-              <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Trạng thái
+            <div className={dropdownClass}>
+              <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0 bg-white border-b border-slate-100">
+                Trạng thái tiến độ
               </div>
 
               {/* Thống kê trạng thái */}
@@ -546,22 +495,67 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
           )}
         </div>
 
-        {/* ── KHOẢNG NGÀY ── */}
-        <button
-          type="button"
-          onClick={() => setShowDatePanel(!showDatePanel)}
-          className={`${btnBase} ${filters.dateFrom || filters.dateTo
-              ? 'bg-red-50 text-red-700 border-red-300'
-              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
+        {/* ⭐ LỌC THEO NĂM CÔNG TÁC */}
+        <div className="relative" ref={yearDropdownRef}>
+          <button
+            type="button"
+            onClick={() => setShowYearDropdown(prev => !prev)}
+            className={`${btnBase} ${
+              currentYearFilter !== 'ALL'
+                ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
             }`}
-        >
-          <span>
-            {filters.dateFrom || filters.dateTo ? 'Đã chọn khoảng ngày' : 'Khoảng ngày'}
-          </span>
-          {(filters.dateFrom || filters.dateTo) && (
-            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+            title="Lọc theo năm công tác"
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>{currentYearFilter === 'ALL' ? 'Năm' : `Năm ${currentYearFilter}`}</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition ${showYearDropdown ? 'rotate-180' : ''}`} />
+          </button>
+
+          {showYearDropdown && (
+            <div className={dropdownClass}>
+              <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0 bg-white border-b border-slate-100">
+                Năm công tác
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  update({ year: 'ALL' });
+                  setShowYearDropdown(false);
+                }}
+                className={`w-full flex items-center gap-2 px-3 py-2 text-left text-xs transition cursor-pointer ${
+                  currentYearFilter === 'ALL'
+                    ? 'bg-indigo-50 text-indigo-900 font-bold'
+                    : 'hover:bg-slate-50 text-slate-700 font-medium'
+                }`}
+              >
+                <span className="flex-1">Tất cả các năm</span>
+                {currentYearFilter === 'ALL' && <Check className="w-3.5 h-3.5 text-indigo-600" strokeWidth={3} />}
+              </button>
+              {dynamicOptions.years.map(yr => {
+                const isActive = currentYearFilter === yr;
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => {
+                      update({ year: yr });
+                      setShowYearDropdown(false);
+                    }}
+                    className={`w-full flex items-center gap-2 px-3 py-2 text-left text-xs transition cursor-pointer ${
+                      isActive
+                        ? 'bg-indigo-50 text-indigo-900 font-bold'
+                        : 'hover:bg-slate-50 text-slate-700 font-medium'
+                    }`}
+                  >
+                    <span className="flex-1">Năm {yr}</span>
+                    {isActive && <Check className="w-3.5 h-3.5 text-indigo-600" strokeWidth={3} />}
+                  </button>
+                );
+              })}
+            </div>
           )}
-        </button>
+        </div>
 
         {/* ── NÚT XÓA LỌC ── */}
         {hasActiveFilter && (
@@ -590,46 +584,6 @@ export const VtFilterBar: React.FC<VtFilterBarProps> = ({
           )}
         </div>
       </div>
-
-      {/* Date panel */}
-      {showDatePanel && (
-        <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100">
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold text-slate-600">Từ ngày:</label>
-            <input
-              type="date"
-              value={filters.dateFrom}
-              onChange={e => update({ dateFrom: e.target.value })}
-              className="h-8 px-2.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold text-slate-600">Đến ngày:</label>
-            <input
-              type="date"
-              value={filters.dateTo}
-              onChange={e => update({ dateTo: e.target.value })}
-              className="h-8 px-2.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
-            />
-          </div>
-          {(filters.dateFrom || filters.dateTo) && (
-            <button
-              type="button"
-              onClick={() => update({ dateFrom: '', dateTo: '' })}
-              className="text-xs font-semibold text-red-600 hover:text-red-800 underline cursor-pointer"
-            >
-              Xóa khoảng ngày
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowDatePanel(false)}
-            className="ml-auto text-xs font-semibold text-slate-600 hover:text-slate-800 underline cursor-pointer"
-          >
-            Đóng
-          </button>
-        </div>
-      )}
     </div>
   );
 };

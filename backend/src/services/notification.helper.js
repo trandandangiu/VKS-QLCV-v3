@@ -7,14 +7,17 @@ export async function createAndPushNotification(tx, params) {
   const client = tx || prisma;
 
   let notif = null;
+  const resolvedTitle = params.title || 'Có thông báo mới';
+  const resolvedContent = params.content || null;
+
   if (params.userId) {
     notif = await client.notification.create({
       data: {
         userId: params.userId,
         dispatchId: params.dispatchId || null,
         type: params.type,
-        title: params.title || 'Có thông báo mới',
-        content: null,
+        title: resolvedTitle,
+        content: resolvedContent,
         referenceType: params.referenceType || null,
         referenceId: params.referenceId || null,
       },
@@ -28,7 +31,7 @@ export async function createAndPushNotification(tx, params) {
           id: notif.id,
           type: notif.type,
           title: notif.title,
-          content: null,
+          content: notif.content,
           dispatchId: notif.dispatchId,
           isRead: false,
           createdAt: notif.createdAt,
@@ -39,13 +42,13 @@ export async function createAndPushNotification(tx, params) {
     }
 
     try {
-      // ⭐ Title CỐ ĐỊNH cho mọi push notification
       const pushPayload = {
-        title: 'Có thông báo mới',
-        content: '',
+        title: resolvedTitle,
+        content: resolvedContent || '',
         dispatchId: params.dispatchId,
         notificationId: notif?.id,
         url: params.dispatchId ? `/dispatches/${params.dispatchId}` : '/',
+        tag: params.tag || (params.dispatchId ? `dispatch-${params.dispatchId}-${params.type}` : notif?.id),
       };
 
       if (params.broadcast) {

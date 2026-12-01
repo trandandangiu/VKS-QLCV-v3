@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useAdminDatabase } from '../../hooks/admin/useAdminDatabase';
 import { DatabaseTable, DatabaseTableData } from '../../types/admin';
+import { formatDate, formatDateTimeVN } from '../../utils/format';
 
 // ============================================
 // TABLE METADATA — Nhóm + Nhãn + Icon + Màu
@@ -232,10 +233,18 @@ const maskValue = (value: any, columnName: string, sensitive: string[]): string 
     if (str.length <= 8) return '••••••••';
     return str.substring(0, 4) + '••••••' + str.substring(str.length - 2);
   }
-  return formatValue(value);
+  return formatValue(value, columnName);
 };
 
-const formatValue = (value: any): string => {
+const DATE_ONLY_COLUMNS = new Set([
+  'ngayGui',
+  'ngayVanBan',
+  'ngayPhatHanh',
+  'hanBaoCaoXuLy',
+  'hanXuLy',
+]);
+
+const formatValue = (value: any, columnName?: string): string => {
   if (value === null || value === undefined) return '—';
   if (typeof value === 'boolean') return value ? '✓ Đúng' : '✗ Sai';
   if (typeof value === 'object') {
@@ -247,18 +256,14 @@ const formatValue = (value: any): string => {
     }
   }
   if (typeof value === 'string') {
+    if (
+      (columnName && DATE_ONLY_COLUMNS.has(columnName)) ||
+      /^\d{4}-\d{2}-\d{2}(?:T00:00:00(?:\.000)?Z)?$/.test(value)
+    ) {
+      return formatDate(value) || '—';
+    }
     if (value.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/)) {
-      // ISO date → format VN
-      const d = new Date(value);
-      if (!isNaN(d.getTime())) {
-        const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000);
-        const day = String(vn.getUTCDate()).padStart(2, '0');
-        const month = String(vn.getUTCMonth() + 1).padStart(2, '0');
-        const year = vn.getUTCFullYear();
-        const hour = String(vn.getUTCHours()).padStart(2, '0');
-        const min = String(vn.getUTCMinutes()).padStart(2, '0');
-        return `${hour}:${min} ${day}/${month}/${year}`;
-      }
+      return formatDateTimeVN(value).shortFull;
     }
     return value.length > 80 ? value.substring(0, 80) + '...' : value;
   }

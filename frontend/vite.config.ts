@@ -75,6 +75,7 @@
         strategies: 'injectManifest',
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,jpg,jpeg}'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
 
         // Tắt PWA trong dev (tránh cache lỗi khi code)

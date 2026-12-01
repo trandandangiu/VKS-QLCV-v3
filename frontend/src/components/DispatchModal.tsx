@@ -15,7 +15,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { AgencyCombobox } from './ui/AgencyCombobox';
 import { DocumentTypeCombobox } from './ui/DocumentTypeCombobox';
-// ⭐ THÊM
+import { toISODateOnly } from '../utils/format';
 
 interface DispatchModalProps {
   isOpen: boolean;
@@ -55,16 +55,19 @@ const DEFAULT_FORM: Partial<Dispatch> = {
 // HELPERS
 // ============================================
 function diffDays(fromISO: string, toISO: string): number | null {
-  if (!fromISO || !toISO) return null;
-  const a = new Date(fromISO + 'T00:00:00');
-  const b = new Date(toISO + 'T00:00:00');
+  const fromNorm = toISODateOnly(fromISO);
+  const toNorm = toISODateOnly(toISO);
+  if (!fromNorm || !toNorm) return null;
+  const a = new Date(fromNorm + 'T00:00:00');
+  const b = new Date(toNorm + 'T00:00:00');
   if (isNaN(a.getTime()) || isNaN(b.getTime())) return null;
   return Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
 }
 
 function formatDMY(iso: string): string {
-  if (!iso) return '';
-  const d = new Date(iso + 'T00:00:00');
+  const norm = toISODateOnly(iso);
+  if (!norm) return iso || '';
+  const d = new Date(norm + 'T00:00:00');
   if (isNaN(d.getTime())) return iso;
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -251,13 +254,20 @@ export const DispatchModal: React.FC<DispatchModalProps> = ({
     if (dispatchToEdit) {
       setFormData({
         ...dispatchToEdit,
-        loaiCongVan: dispatchToEdit.loaiCongVan || '',   // ⭐ load loaiCongVan
+        ngayGui: toISODateOnly(dispatchToEdit.ngayGui),
+        ngayVanBan: toISODateOnly(dispatchToEdit.ngayVanBan),
+        ngayPhatHanh: toISODateOnly(dispatchToEdit.ngayPhatHanh),
+        hanBaoCaoXuLy: toISODateOnly(dispatchToEdit.hanBaoCaoXuLy),
+        loaiCongVan: dispatchToEdit.loaiCongVan || 'CONG_VAN',   // ⭐ fallback CONG_VAN cho văn bản cũ
         customFields: dispatchToEdit.customFields ? { ...dispatchToEdit.customFields } : {},
       });
-      setSelectedPvtId(dispatchToEdit.assignedPvtId || '');
-      setSelectedTpId(dispatchToEdit.assignedTpId || '');
-      const matched = departments.find(d => d.name === dispatchToEdit.donViBanHanh);
-      setSelectedDeptCode(matched?.code || '');
+      const primaryPvt = (dispatchToEdit as any).dispatchPvts?.[0];
+      const primaryTp = (dispatchToEdit as any).dispatchTps?.[0];
+      setSelectedPvtId(primaryPvt?.pvtId || dispatchToEdit.assignedPvtId || '');
+      const resolvedTpId = primaryTp?.tpId || dispatchToEdit.assignedTpId || '';
+      setSelectedTpId(resolvedTpId);
+      const tpUserMatch = allUsers.find(u => u.id === resolvedTpId);
+      setSelectedDeptCode(primaryTp?.roomCode || tpUserMatch?.roomCode || '');
 
       apiClient
         .getAttachments(dispatchToEdit.id)
@@ -319,10 +329,11 @@ export const DispatchModal: React.FC<DispatchModalProps> = ({
   const hasDeadline = !!formData.hanBaoCaoXuLy;
 
   const daysFromToday = (() => {
-    if (!formData.hanBaoCaoXuLy) return null;
+    const normDeadline = toISODateOnly(formData.hanBaoCaoXuLy);
+    if (!normDeadline) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const deadline = new Date(formData.hanBaoCaoXuLy + 'T00:00:00');
+    const deadline = new Date(normDeadline + 'T00:00:00');
     if (isNaN(deadline.getTime())) return null;
     return Math.round((deadline.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   })();
@@ -561,8 +572,8 @@ export const DispatchModal: React.FC<DispatchModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-200 animate-fadeIn">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-3xl h-[94dvh] sm:h-auto overflow-hidden border border-slate-200 animate-fadeIn flex flex-col">
         {/* HEADER */}
         <div
           className="px-6 py-4 text-white flex items-center justify-between"
@@ -996,12 +1007,14 @@ const DateInput: React.FC<DateInputProps> = ({
   // ⭐ Ref trỏ tới input date ẩn (native picker của trình duyệt)
   const nativeInputRef = React.useRef<HTMLInputElement>(null);
 
+  const normalizedValue = React.useMemo(() => toISODateOnly(value), [value]);
+
   const displayValue = React.useMemo(() => {
-    if (!value) return '';
-    const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!m) return value;
+    if (!normalizedValue) return '';
+    const m = normalizedValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return normalizedValue;
     return `${m[3]}/${m[2]}/${m[1]}`;
-  }, [value]);
+  }, [normalizedValue]);
 
   const [text, setText] = React.useState(displayValue);
   const [focused, setFocused] = React.useState(false);
@@ -1126,7 +1139,7 @@ const DateInput: React.FC<DateInputProps> = ({
       <input
         ref={nativeInputRef}
         type="date"
-        value={value || ''}
+        value={normalizedValue || ''}
         onChange={handleNativeChange}
         disabled={disabled}
         tabIndex={-1}

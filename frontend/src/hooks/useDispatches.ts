@@ -136,6 +136,18 @@ export const useDispatches = (options: { includeDeleted?: boolean } = {}) => {
         return true;
       })
       .sort((a, b) => {
+        // ⭐ Luôn ưu tiên sắp xếp theo trạng thái: Quá hạn (1) -> Sắp đến hạn (2) -> Đang xử lý (3) -> Hoàn thành (4)
+        const getRank = (d: Dispatch): number => {
+          const st = resolveDispatchStatus(d);
+          if (st === 'QUA_HAN') return 1;
+          if (st === 'SAP_DEN_HAN') return 2;
+          if (st === 'HOAN_THANH') return 4;
+          return 3;
+        };
+
+        const rankDiff = getRank(a) - getRank(b);
+        if (rankDiff !== 0) return rankDiff;
+
         const aVal = a[sortConfig.key as keyof Dispatch];
         const bVal = b[sortConfig.key as keyof Dispatch];
 

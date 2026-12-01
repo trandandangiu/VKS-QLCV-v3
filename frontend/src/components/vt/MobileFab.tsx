@@ -1,17 +1,23 @@
 // src/components/vt/MobileFab.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Plus, FileText, Layers, Download, X } from 'lucide-react';
+import { Plus, FileText, Layers, Download, Upload, X } from 'lucide-react';
 
 interface MobileFabProps {
   onCreateCongVan: () => void;
   onCreateChuyenDe: () => void;
   onExport: () => void;
+  onImport?: () => void;
+  selectedCount?: number;
+  onExportSelected?: () => void;
 }
 
 export const MobileFab: React.FC<MobileFabProps> = ({
   onCreateCongVan,
   onCreateChuyenDe,
   onExport,
+  onImport,
+  selectedCount = 0,
+  onExportSelected,
 }) => {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -55,17 +61,47 @@ export const MobileFab: React.FC<MobileFabProps> = ({
       {/* ═══ MENU ITEMS ═══ */}
       {open && (
         <>
+          {selectedCount > 0 && onExportSelected && (
+            <button
+              type="button"
+              onClick={() => {
+                onExportSelected();
+                setOpen(false);
+              }}
+              className="flex items-center gap-2 px-3.5 py-2.5 bg-emerald-700 text-white rounded-full shadow-lg text-xs font-bold cursor-pointer active:scale-95 transition"
+              style={{ animation: 'fadeInUp 0.12s ease' }}
+            >
+              <Download className="w-3.5 h-3.5" />
+              Xuất đã chọn ({selectedCount})
+            </button>
+          )}
+
+          {onImport && (
+            <button
+              type="button"
+              onClick={() => {
+                onImport();
+                setOpen(false);
+              }}
+              className="flex items-center gap-2 px-3.5 py-2.5 bg-blue-600 text-white rounded-full shadow-lg text-xs font-bold cursor-pointer active:scale-95 transition"
+              style={{ animation: 'fadeInUp 0.14s ease' }}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Nhập Excel
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
               onExport();
               setOpen(false);
             }}
-            className="flex items-center gap-2 px-3 py-2 bg-white text-slate-700 rounded-full shadow-lg border border-slate-200 text-xs font-bold cursor-pointer active:scale-95 transition"
-            style={{ animation: 'fadeInUp 0.15s ease' }}
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-white text-slate-700 rounded-full shadow-lg border border-slate-200 text-xs font-bold cursor-pointer active:scale-95 transition"
+            style={{ animation: 'fadeInUp 0.16s ease' }}
           >
             <Download className="w-3.5 h-3.5" />
-            Xuất Excel
+            Xuất tất cả Excel
           </button>
 
           <button

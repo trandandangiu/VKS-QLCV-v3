@@ -18,16 +18,20 @@ export const assignmentsService = {
       where: { id: dispatchId },
     });
 
-    if (!dispatch) {
+    if (!dispatch || dispatch.deletedAt) {
       throw { status: 404, message: 'Không tìm thấy công văn' };
     }
 
-    // ⭐ Cho phép chuyển PVT ở mọi trạng thái
+    // ⭐ Cho phép giao/chuyển PVT ở MỌI trạng thái (kể cả QUA_HAN, SAP_DEN_HAN, HOAN_THANH)
     const validPvtStatuses = [
       'MOI_TAO',
       'CHO_PVT_XU_LY',
       'CHO_TP_XU_LY',
       'DANG_XU_LY',
+      'SAP_DEN_HAN',
+      'QUA_HAN',
+      'CHO_Y_KIEN_LANH_DAO',
+      'CHO_TRINH_VT',
       'CHO_PVT_DUYET',
       'CHO_VT_DUYET',
       'PVT_TRA_LAI',
@@ -196,7 +200,7 @@ export const assignmentsService = {
       include: { dispatchPvts: true },
     });
 
-    if (!dispatch) {
+    if (!dispatch || dispatch.deletedAt) {
       throw { status: 404, message: 'Không tìm thấy công văn' };
     }
 
@@ -211,12 +215,16 @@ export const assignmentsService = {
       throw { status: 403, message: 'Bạn không được giao công văn này' };
     }
 
-    // ⭐ Cho phép giao TP ở mọi trạng thái
+    // ⭐ Cho phép giao TP ở MỌI trạng thái (kể cả QUA_HAN, SAP_DEN_HAN, HOAN_THANH)
     const validStatuses = [
       'MOI_TAO',
       'CHO_PVT_XU_LY',
       'CHO_TP_XU_LY',
       'DANG_XU_LY',
+      'SAP_DEN_HAN',
+      'QUA_HAN',
+      'CHO_Y_KIEN_LANH_DAO',
+      'CHO_TRINH_VT',
       'CHO_PVT_DUYET',
       'CHO_VT_DUYET',
       'PVT_TRA_LAI',

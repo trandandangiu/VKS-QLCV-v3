@@ -2,6 +2,59 @@
 import prisma from '../config/prisma.js';
 import { createAndPushNotification } from './notification.helper.js';
 
+/**
+ * Determine working year of a dispatch (prioritize ngayVanBan -> ngayGui -> current year).
+ */
+function getDispatchYear(ngayVanBan, ngayGui) {
+  const raw = ngayVanBan || ngayGui;
+  if (raw) {
+    const d = raw instanceof Date ? raw : new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return d.getUTCFullYear();
+    }
+  }
+  return new Date().getUTCFullYear();
+}
+
+/**
+ * Check duplicate dispatch within the same year AND same issuing agency (donViBanHanh).
+ * Allows reusing dispatch numbers across different years or different issuing agencies.
+ */
+async function checkDuplicateDispatch({ soCongVan, donViBanHanh, year, excludeId }) {
+  const cleanNumber = String(soCongVan || '').trim();
+  const cleanAgency = String(donViBanHanh || '').trim();
+  if (!cleanNumber || !cleanAgency) return;
+
+  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const yearEnd = new Date(Date.UTC(year + 1, 0, 1));
+
+  const existing = await prisma.dispatch.findFirst({
+    where: {
+      soCongVan: { equals: cleanNumber, mode: 'insensitive' },
+      donViBanHanh: { equals: cleanAgency, mode: 'insensitive' },
+      deletedAt: null,
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+      OR: [
+        {
+          ngayVanBan: { gte: yearStart, lt: yearEnd },
+        },
+        {
+          ngayVanBan: null,
+          ngayGui: { gte: yearStart, lt: yearEnd },
+        },
+      ],
+    },
+    select: { id: true, soCongVan: true, donViBanHanh: true },
+  });
+
+  if (existing) {
+    throw {
+      status: 400,
+      message: `Số công văn "${cleanNumber}" của "${cleanAgency}" trong năm ${year} đã tồn tại`,
+    };
+  }
+}
+
 export const dispatchesService = {
   // ============================================
   // 1. LẤY DANH SÁCH (FILTER THEO ROLE)
@@ -260,17 +313,17 @@ export const dispatchesService = {
       throw { status: 400, message: 'Thiếu thông tin bắt buộc' };
     }
 
-    // Check trùng số công văn
-    const existing = await prisma.dispatch.findFirst({
-      where: {
-        soCongVan,
-        deletedAt: null,
-      },
+    // Check trùng số công văn theo Năm + Đơn vị ban hành (cho phép trùng khác năm / khác đơn vị)
+    const dispatchYear = getDispatchYear(ngayVanBan, ngayGui);
+    await checkDuplicateDispatch({
+      soCongVan,
+      donViBanHanh,
+      year: dispatchYear,
     });
 
-    if (existing) {
-      throw { status: 400, message: `Số công văn "${soCongVan}" đã tồn tại` };
-    }
+    const isNoDeadline = !hanBaoCaoXuLy;
+    const initialStatus = isNoDeadline ? 'HOAN_THANH' : 'MOI_TAO';
+    const initialProgress = isNoDeadline ? 100 : 0;
 
     // Tạo
     const dispatch = await prisma.dispatch.create({
@@ -281,13 +334,15 @@ export const dispatchesService = {
         ngayVanBan: ngayVanBan ? new Date(ngayVanBan) : null,
         ngayPhatHanh: ngayPhatHanh ? new Date(ngayPhatHanh) : null,
         hanBaoCaoXuLy: hanBaoCaoXuLy ? new Date(hanBaoCaoXuLy) : null,
+        thoiHanXuLy: data.thoiHanXuLy || null,
         donViBanHanh,
         nguoiThucHien: nguoiThucHien || null,
         ghiChu: ghiChu || null,
         mucDoKhan: mucDoKhan || 'THUONG',
         loaiCongVan: loaiCongVan || null,     // ⭐ THÊM DÒNG NÀY
-        trangThai: 'MOI_TAO',
-        tienDo: 0,
+        trangThai: initialStatus,
+        tienDo: initialProgress,
+        completedAt: isNoDeadline ? new Date() : null,
         customFields: customFields || {},
         tags: tags || [],
         createdById: currentUser.id,
@@ -332,44 +387,52 @@ export const dispatchesService = {
 
       const targetUsers = allUsers.filter(u =>
         u.userRoles.some(ur =>
-          ['VIEN_TRUONG', 'PHO_VIEN_TRUONG', 'TRUONG_PHONG'].includes(ur.role.code)
+          ['ADMIN', 'VIEN_TRUONG', 'PHO_VIEN_TRUONG', 'TRUONG_PHONG'].includes(ur.role.code)
         )
       );
 
       console.log(`🔔 Tạo notification cho ${targetUsers.length} users`);
 
-      // 2. Bulk insert notifications (nhanh hơn for-loop)
-      await prisma.notification.createMany({
-        data: targetUsers.map(u => ({
-          userId: u.id,
-          dispatchId: dispatch.id,
-          type: 'DISPATCH_CREATED',
-          title: '📋 Công văn mới',
-          content: `${soCongVan} — "${tenCongVan}" (tạo bởi ${currentUser.fullName})`,
-        })),
-      });
+      const notifTitle = '📋 Công văn mới';
+      const notifContent = `${soCongVan} — "${tenCongVan}" (tạo bởi ${currentUser.fullName})`;
 
-      // 3. SSE realtime cho từng user
+      // 2. Insert notifications và lấy ID thật để SSE đồng bộ DB
+      const createdNotifs = await Promise.all(
+        targetUsers.map(u =>
+          prisma.notification.create({
+            data: {
+              userId: u.id,
+              dispatchId: dispatch.id,
+              type: 'DISPATCH_CREATED',
+              title: notifTitle,
+              content: notifContent,
+            },
+          })
+        )
+      );
+
+      // 3. SSE realtime cho từng user với ID thật từ DB
       const { sseService } = await import('./sse.service.js');
-      targetUsers.forEach(u => {
-        sseService.sendToUser(u.id, 'notification', {
-          id: `temp-${Date.now()}-${u.id}`,
-          type: 'DISPATCH_CREATED',
-          title: '📋 Công văn mới',
-          content: `${soCongVan} — "${tenCongVan}"`,
-          dispatchId: dispatch.id,
+      createdNotifs.forEach(notif => {
+        sseService.sendToUser(notif.userId, 'notification', {
+          id: notif.id,
+          type: notif.type,
+          title: notif.title,
+          content: notif.content,
+          dispatchId: notif.dispatchId,
           isRead: false,
-          createdAt: new Date().toISOString(),
+          createdAt: notif.createdAt.toISOString(),
         });
       });
 
-      // 4. ⭐ WEB PUSH — broadcast cho TẤT CẢ thiết bị (user + khách)
+      // 4. ⭐ WEB PUSH — broadcast ĐÚNG 1 LẦN cho TẤT CẢ thiết bị (user + khách)
       const { pushService } = await import('./push.service.js');
       const pushResult = await pushService.broadcast({
-        title: '📋 Công văn mới',
-        content: `${soCongVan} — "${tenCongVan}"`,
+        title: notifTitle,
+        content: notifContent,
         dispatchId: dispatch.id,
         url: `/dispatches/${dispatch.id}`,
+        tag: `dispatch-${dispatch.id}-DISPATCH_CREATED`,
       });
 
       console.log(
@@ -377,24 +440,6 @@ export const dispatchesService = {
       );
     } catch (notifErr) {
       console.error('❌ Lỗi broadcast:', notifErr.message);
-    }
-
-    // ⭐ BROADCAST cho TẤT CẢ (user login + khách đã subscribe push)
-    // ═══════════════════════════════════════════
-    // 🔔 PUSH NOTIFICATION — chỉ 1 thông báo duy nhất
-    // ═══════════════════════════════════════════
-    try {
-      await createAndPushNotification(null, {
-        userId: null,
-        broadcast: true,
-        dispatchId: dispatch.id,
-        type: 'DISPATCH_CREATED',
-        title: 'Có thông báo mới',
-      });
-
-      console.log(`📢 [PUSH] Đã gửi thông báo công văn mới "${soCongVan}"`);
-    } catch (err) {
-      console.error('❌ Lỗi push notification:', err.message);
     }
 
     return dispatch;
@@ -447,6 +492,7 @@ export const dispatchesService = {
       'ngayVanBan',
       'ngayPhatHanh',
       'hanBaoCaoXuLy',
+      'thoiHanXuLy',
       'donViBanHanh',
       'nguoiThucHien',
       'ghiChu',
@@ -464,7 +510,16 @@ export const dispatchesService = {
           field === 'ngayPhatHanh' ||
           field === 'hanBaoCaoXuLy'
         ) {
-          updateData[field] = data[field] ? new Date(data[field]) : null;
+          const rawVal = typeof data[field] === 'string' ? data[field].trim() : data[field];
+          if (!rawVal) {
+            updateData[field] = null;
+          } else {
+            const parsedDate = new Date(rawVal);
+            if (isNaN(parsedDate.getTime())) {
+              throw { status: 400, message: `Ngày không hợp lệ ở trường ${field}` };
+            }
+            updateData[field] = parsedDate;
+          }
         } else {
           updateData[field] = data[field];
         }
@@ -524,6 +579,27 @@ export const dispatchesService = {
       dispatch.trangThai === 'HOAN_THANH'
     ) {
       updateData.completedAt = null;
+    }
+
+    // Kiểm tra trùng theo Năm + Đơn vị ban hành khi có sửa Số CV / Đơn vị / Ngày
+    if (
+      updateData.soCongVan !== undefined ||
+      updateData.donViBanHanh !== undefined ||
+      updateData.ngayVanBan !== undefined ||
+      updateData.ngayGui !== undefined
+    ) {
+      const targetSo = updateData.soCongVan ?? dispatch.soCongVan;
+      const targetDonVi = updateData.donViBanHanh ?? dispatch.donViBanHanh;
+      const targetNgayVB =
+        updateData.ngayVanBan !== undefined ? updateData.ngayVanBan : dispatch.ngayVanBan;
+      const targetNgayGui =
+        updateData.ngayGui !== undefined ? updateData.ngayGui : dispatch.ngayGui;
+      await checkDuplicateDispatch({
+        soCongVan: targetSo,
+        donViBanHanh: targetDonVi,
+        year: getDispatchYear(targetNgayVB, targetNgayGui),
+        excludeId: dispatchId,
+      });
     }
 
     const updated = await prisma.dispatch.update({
@@ -844,6 +920,54 @@ export const dispatchesService = {
     return {
       success: true,
       message: `Đã xóa công văn "${dispatch.soCongVan}"`,
+    };
+  },
+
+  // ============================================
+  // 8. MỞ LẠI CÔNG VĂN ĐÃ HOÀN THÀNH (REOPEN)
+  // ============================================
+  async reopenDispatch(dispatchId, currentUser, note) {
+    const dispatch = await prisma.dispatch.findUnique({
+      where: { id: dispatchId },
+    });
+
+    if (!dispatch || dispatch.deletedAt) {
+      throw { status: 404, message: 'Không tìm thấy công văn' };
+    }
+
+    const isAdmin = currentUser.roles?.includes('ADMIN');
+    const isVt = currentUser.roles?.includes('VIEN_TRUONG');
+    const perms = currentUser.permissions || [];
+    if (!isAdmin && !isVt && !perms.includes('dispatch:update:all')) {
+      throw { status: 403, message: 'Không có quyền mở lại công văn này' };
+    }
+
+    const updated = await prisma.dispatch.update({
+      where: { id: dispatchId },
+      data: {
+        trangThai: 'DANG_XU_LY',
+        tienDo: 50,
+        completedAt: null,
+        ghiChu: note ? `${dispatch.ghiChu ? dispatch.ghiChu + '\n' : ''}[Mở lại]: ${note}` : dispatch.ghiChu,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: currentUser.id,
+        userName: currentUser.fullName,
+        action: 'UPDATE_DISPATCH',
+        entityType: 'dispatch',
+        entityId: dispatchId,
+        oldValue: { trangThai: dispatch.trangThai },
+        newValue: { trangThai: updated.trangThai, note: note || null },
+      },
+    });
+
+    return {
+      success: true,
+      message: 'Đã mở lại công văn',
+      dispatch: updated,
     };
   },
 };

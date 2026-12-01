@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAdminAuditLogs } from '../../hooks/admin/useAdminAuditLogs';
+import { formatDateTimeVN } from '../../utils/format';
 
 // ============================================
 // ACTION META — Icon + Label + Color
@@ -59,18 +60,8 @@ const getActionMeta = (action: string): {
 };
 
 const formatDateTime = (dateStr: string): { date: string; time: string } => {
-  const d = new Date(dateStr);
-  const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000);
-  const day = String(vn.getUTCDate()).padStart(2, '0');
-  const month = String(vn.getUTCMonth() + 1).padStart(2, '0');
-  const year = vn.getUTCFullYear();
-  const hour = String(vn.getUTCHours()).padStart(2, '0');
-  const min = String(vn.getUTCMinutes()).padStart(2, '0');
-  const sec = String(vn.getUTCSeconds()).padStart(2, '0');
-  return {
-    date: `${day}/${month}/${year}`,
-    time: `${hour}:${min}:${sec}`,
-  };
+  const { date, time } = formatDateTimeVN(dateStr);
+  return { date, time };
 };
 
 // ============================================

@@ -7,7 +7,8 @@ import {
   AlertCircle, 
   ArrowRight, 
   FileCheck2, 
-  Check
+  Check,
+  Download
 } from 'lucide-react';
 import { 
   ColumnDefinition, 
@@ -16,7 +17,8 @@ import {
   ReconciliationStrategy 
 } from '../types/dispatch';
 import { 
-  parseExcelAndReconcile
+  parseExcelAndReconcile,
+  downloadSampleTemplate
 } from '../services/excelService';
 
 interface ExcelImportModalProps {
@@ -136,8 +138,8 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-fadeIn">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-4xl h-[92dvh] sm:h-auto sm:max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-fadeIn">
         {/* Modal Header */}
         <div 
           className="px-6 py-4 flex items-center justify-between text-white border-b shadow-xs"
@@ -199,8 +201,26 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   Nhấp để tải lên tệp Excel (.xlsx, .xls, .csv)
                 </div>
                 <p className="mt-1 text-xs text-slate-500 max-w-sm">
-                  Kéo thả file trực tiếp vào vùng này. Hệ thống sẽ tự động quét, khớp các cột và đối chiếu công văn sẵn có.
+                  Kéo thả file trực tiếp vào vùng này. Hệ thống sẽ tự động quét 11 cột chuẩn, đối chiếu với CSDL, thêm văn bản mới và tự phân công PVT/Phòng ban.
                 </p>
+              </div>
+
+              {/* Tải file mẫu chuẩn 11 cột */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs">
+                <div className="text-emerald-900">
+                  <div className="font-bold">Chưa có file mẫu chuẩn 11 cột?</div>
+                  <div className="text-emerald-700 text-[11px]">
+                    Tải file mẫu "THEO DÕI TIẾN ĐỘ XỬ LÝ CÔNG VĂN" về điền nội dung mới rồi tải lên tại đây.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => downloadSampleTemplate(columns)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition cursor-pointer shrink-0 shadow-xs"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Tải file mẫu (.xlsx)
+                </button>
               </div>
 
               {errorMsg && (

@@ -58,14 +58,14 @@ export function useNotifications() {
       // 3. Báo cho component khác (hiện toast)
       setLatestNotification(notif);
 
-      // 4. Browser notification (nếu đã cấp quyền)
+      // 4. Browser notification (nếu đã cấp quyền) — dùng tag thống nhất tránh trùng với Web Push
       if ('Notification' in window && Notification.permission === 'granted') {
         try {
           new Notification(notif.title, {
             body: notif.content || '',
             icon: '/icons/192.png',
             badge: '/icons/192.png',
-            tag: notif.id,
+            tag: notif.dispatchId ? `dispatch-${notif.dispatchId}-${notif.type}` : notif.id,
           });
         } catch (err) {
           // Bỏ qua lỗi
@@ -150,6 +150,7 @@ export function useNotifications() {
     isConnected,
     markAsRead,
     markAllAsRead,
+    markAllAsReadOnOpen,
     reload: loadInitial,
   };
 

@@ -11,6 +11,7 @@ export interface VtFilters {
   // VD: "sort_loai_vb_asc_Công văn", "sort_don_vi_desc_Bộ Tư pháp"
   sortMode?: string;
   loaiVanBan: 'ALL' | 'CONG_VAN' | 'CHUYEN_DE';
+  year?: string; // 'ALL' hoặc '2026', '2025'...
 }
 
 
@@ -24,6 +25,7 @@ export const DEFAULT_VT_FILTERS: VtFilters = {
   dateTo: '',
   sortMode: 'newest',
   loaiVanBan: 'ALL',
+  year: 'ALL',
 };
 
 export type VtSortMode =

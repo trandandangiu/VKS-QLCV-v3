@@ -9,14 +9,18 @@ import { DispatchDetailDrawer } from '../components/DispatchDetailDrawer';
 import { apiClient } from '../services/apiClient';
 import { Dispatch } from '../types/dispatch';
 import { DEFAULT_COLUMNS } from '../constants/columns';
-import { exportDispatchesToExcel } from '../services/excelService';
+import {
+  exportDispatchesToExcel,
+  commitExcelImportWithDbSync,
+  resolveDispatchStatus,
+} from '../services/excelService';
+import { ExcelImportModal } from '../components/ExcelImportModal';
 import { useVtDashboard } from '../hooks/vt/useVtDashboard';
 import { PublicDesktopTable } from '../components/public/PublicDesktopTable';
 import { PublicMobileCardList } from '../components/vt/PublicMobileCardList';
 import { MobileFab } from '../components/vt/MobileFab';
 import { VtFilters, DEFAULT_VT_FILTERS } from '../types/vt';
 import { formatDate } from '../utils/format';
-import { resolveDispatchStatus } from '../services/excelService';
 import { ChuyenDeModal } from '../components/chuyende/ChuyenDeModal';
 import { ChuyenDeDrawer } from '../components/chuyende/ChuyenDeDrawer';
 import { isChuyenDe } from '../utils/chuyenDe';
@@ -27,6 +31,7 @@ import {
   CheckCircle2,
   Download,
   Plus,
+  Upload,
 } from 'lucide-react';
 
 // ============================================
@@ -103,9 +108,36 @@ export const VienTruongDashboard: React.FC = () => {
   const [detailDispatch, setDetailDispatch] = useState<Dispatch | null>(null);
   const [chuyenDeDetail, setChuyenDeDetail] = useState<Dispatch | null>(null);
 
-  // ⭐ Modal tạo/sửa chuyên đề
+  // ⭐ Modal tạo/sửa chuyên đề & Nhập Excel
   const [isChuyenDeModalOpen, setIsChuyenDeModalOpen] = useState(false);
   const [chuyenDeToEdit, setChuyenDeToEdit] = useState<Dispatch | null>(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [departments, setDepartments] = useState<Array<{ id: string; code: string; name: string }>>([]);
+
+  useEffect(() => {
+    const loadDepts = async () => {
+      try {
+        const token = localStorage.getItem('access_token');
+        const res = await fetch('/api/departments', {
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.departments)) {
+          setDepartments(
+            data.departments
+              .filter((d: any) => d.active !== false)
+              .map((d: any) => ({ id: d.id, code: d.code, name: d.name }))
+          );
+        }
+      } catch (e) {
+        console.error('Lỗi load departments:', e);
+      }
+    };
+    loadDepts();
+  }, []);
 
   const [pvtDetailStat, setPvtDetailStat] = useState<any>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -182,8 +214,34 @@ export const VienTruongDashboard: React.FC = () => {
         if (filters.dateTo && dateStr > filters.dateTo) return false;
       }
 
+      if (filters.year && filters.year !== 'ALL') {
+        const rawDate = (d as any).ngayVanBan || d.ngayGui || d.ngayPhatHanh || d.createdAt || '';
+        const yMatch = String(rawDate).match(/^(\d{4})/);
+        if (!yMatch || yMatch[1] !== filters.year) return false;
+      }
+
       return true;
     });
+
+    // ⭐ Hàm sắp xếp chuẩn: Quá hạn (1) -> Sắp đến hạn (2) -> Đang xử lý (3) -> Hoàn thành (4)
+    const getStatusRank = (d: Dispatch): number => {
+      const st = resolveDispatchStatus(d);
+      if (st === 'QUA_HAN') return 1;
+      if (st === 'SAP_DEN_HAN') return 2;
+      if (st === 'HOAN_THANH') return 4;
+      return 3;
+    };
+
+    const sortByStatusThenDate = (arr: Dispatch[], oldestFirst = false): Dispatch[] => {
+      return arr.slice().sort((a, b) => {
+        const ra = getStatusRank(a);
+        const rb = getStatusRank(b);
+        if (ra !== rb) return ra - rb;
+        const da = new Date(a.ngayGui || a.ngayPhatHanh || 0).getTime();
+        const db = new Date(b.ngayGui || b.ngayPhatHanh || 0).getTime();
+        return oldestFirst ? da - db : db - da;
+      });
+    };
 
     const sortMode = filters.sortMode || 'newest';
 
@@ -197,94 +255,64 @@ export const VienTruongDashboard: React.FC = () => {
 
     const isDesc = sortMode.includes('_desc_');
 
+    // ⭐ LỌC CỨNG theo Loại văn bản (chỉ hiển thị đúng loại đã chọn)
     const loaiVbValue = extractSortValue(sortMode, 'sort_loai_vb_');
     if (loaiVbValue !== null) {
-      return list.slice().sort((a, b) => {
-        const aVal = (a.loaiCongVan || '').toLowerCase();
-        const bVal = (b.loaiCongVan || '').toLowerCase();
-        const target = loaiVbValue.toLowerCase();
-        const aMatch = aVal === target ? 1 : 0;
-        const bMatch = bVal === target ? 1 : 0;
-        if (aMatch !== bMatch) return bMatch - aMatch;
-        return isDesc ? bVal.localeCompare(aVal, 'vi') : aVal.localeCompare(bVal, 'vi');
-      });
+      const target = loaiVbValue.toLowerCase();
+      const filtered = list.filter(
+        d => ((d as any).loaiCongVan || '').toLowerCase() === target
+      );
+      return sortByStatusThenDate(filtered, !isDesc);
     }
 
+    // ⭐ LỌC CỨNG theo Đơn vị ban hành (chỉ hiển thị đúng đơn vị đã chọn)
     const donViValue = extractSortValue(sortMode, 'sort_don_vi_');
     if (donViValue !== null) {
-      return list.slice().sort((a, b) => {
-        const aVal = (a.donViBanHanh || '').toLowerCase();
-        const bVal = (b.donViBanHanh || '').toLowerCase();
-        const target = donViValue.toLowerCase();
-        const aMatch = aVal === target ? 1 : 0;
-        const bMatch = bVal === target ? 1 : 0;
-        if (aMatch !== bMatch) return bMatch - aMatch;
-        return isDesc ? bVal.localeCompare(aVal, 'vi') : aVal.localeCompare(bVal, 'vi');
-      });
+      const target = donViValue.toLowerCase();
+      const filtered = list.filter(
+        d => (d.donViBanHanh || '').toLowerCase() === target
+      );
+      return sortByStatusThenDate(filtered, !isDesc);
     }
 
+    // ⭐ LỌC CỨNG theo Phó Viện trưởng (chỉ hiển thị đúng PVT đã chọn)
     const pvtValue = extractSortValue(sortMode, 'sort_pvt_');
     if (pvtValue !== null) {
-      return list.slice().sort((a, b) => {
-        const aVal = (a.assignedPvtId || '').toLowerCase();
-        const bVal = (b.assignedPvtId || '').toLowerCase();
-        const target = pvtValue.toLowerCase();
-        const aMatch = aVal === target ? 1 : 0;
-        const bMatch = bVal === target ? 1 : 0;
-        if (aMatch !== bMatch) return bMatch - aMatch;
-        const aName = (a.assignedPvtName || '').toLowerCase();
-        const bName = (b.assignedPvtName || '').toLowerCase();
-        return isDesc ? bName.localeCompare(aName, 'vi') : aName.localeCompare(bName, 'vi');
-      });
+      const target = pvtValue.toLowerCase();
+      const filtered = list.filter(
+        d =>
+          (d.assignedPvtId || '').toLowerCase() === target ||
+          (Array.isArray((d as any).dispatchPvts) &&
+            (d as any).dispatchPvts.some((p: any) => (p.pvtId || '').toLowerCase() === target))
+      );
+      return sortByStatusThenDate(filtered, !isDesc);
     }
 
-    if (sortMode === 'sort_status_priority') {
-      const order: Record<string, number> = {
-        QUA_HAN: 1,
-        SAP_DEN_HAN: 2,
-        DANG_XU_LY: 3,
-        HOAN_THANH: 4,
-      };
-      return list.slice().sort((a, b) => {
-        const sa = resolveDispatchStatus(a);
-        const sb = resolveDispatchStatus(b);
-        return (order[sa] || 99) - (order[sb] || 99);
-      });
-    }
-
+    // ⭐ LỌC CỨNG theo Trạng thái tiến độ (chỉ hiển thị đúng trạng thái đã chọn)
     if (sortMode === 'sort_status_overdue_first') {
-      return list.slice().sort((a, b) => {
-        const sa = resolveDispatchStatus(a);
-        const sb = resolveDispatchStatus(b);
-        if (sa === 'QUA_HAN' && sb !== 'QUA_HAN') return -1;
-        if (sb === 'QUA_HAN' && sa !== 'QUA_HAN') return 1;
-        return 0;
+      const filtered = list.filter(d => resolveDispatchStatus(d) === 'QUA_HAN');
+      return sortByStatusThenDate(filtered, false);
+    }
+
+    if (sortMode === 'sort_status_in_progress') {
+      const filtered = list.filter(d => {
+        const st = resolveDispatchStatus(d);
+        return st !== 'QUA_HAN' && st !== 'HOAN_THANH';
       });
+      return sortByStatusThenDate(filtered, false);
     }
 
     if (sortMode === 'sort_status_completed_last') {
-      return list.slice().sort((a, b) => {
-        const sa = resolveDispatchStatus(a);
-        const sb = resolveDispatchStatus(b);
-        if (sa === 'HOAN_THANH' && sb !== 'HOAN_THANH') return 1;
-        if (sb === 'HOAN_THANH' && sa !== 'HOAN_THANH') return -1;
-        return 0;
-      });
+      const filtered = list.filter(d => resolveDispatchStatus(d) === 'HOAN_THANH');
+      return sortByStatusThenDate(filtered, false);
     }
 
     if (sortMode === 'oldest') {
-      return list.slice().sort((a, b) => {
-        const da = new Date(a.ngayGui || a.ngayPhatHanh || 0).getTime();
-        const db = new Date(b.ngayGui || b.ngayPhatHanh || 0).getTime();
-        return da - db;
-      });
+      return sortByStatusThenDate(list, true);
     }
 
-    return list.slice().sort((a, b) => {
-      const da = new Date(a.ngayGui || a.ngayPhatHanh || 0).getTime();
-      const db = new Date(b.ngayGui || b.ngayPhatHanh || 0).getTime();
-      return db - da;
-    });
+    // ⭐ Mặc định: luôn xếp theo Quá hạn -> Đang xử lý -> Hoàn thành (hoàn thành tự động xuống dưới)
+    return sortByStatusThenDate(list, false);
   }, [dispatches, filters, pvtList]);
 
   useEffect(() => {
@@ -486,13 +514,57 @@ export const VienTruongDashboard: React.FC = () => {
             </div>
 
             {/* Actions — chỉ hiện từ sm */}
-            <div className="hidden sm:flex items-center gap-2 shrink-0">
+            <div className="hidden sm:flex items-center gap-2 shrink-0 flex-wrap">
+              {selectedIds.length > 0 && (
+                <>
+                  <button
+                    onClick={() => {
+                      const picked = filteredDispatches.filter(d => selectedIds.includes(d.id));
+                      exportDispatchesToExcel(
+                        picked,
+                        DEFAULT_COLUMNS,
+                        'THEO DÕI TIẾN ĐỘ XỬ LÝ CÔNG VĂN',
+                        departments,
+                        'TheoDoi_CongVan_DaChon'
+                      );
+                      showToast(`Đã xuất ${picked.length} văn bản đã chọn ra file Excel`);
+                    }}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-xs transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Xuất đã chọn ({selectedIds.length})
+                  </button>
+                  <button
+                    onClick={() => setSelectedIds([])}
+                    className="inline-flex items-center h-9 px-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer"
+                  >
+                    Bỏ chọn
+                  </button>
+                </>
+              )}
+
               <button
-                onClick={() => exportDispatchesToExcel(filteredDispatches, DEFAULT_COLUMNS)}
+                onClick={() => setIsImportModalOpen(true)}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Nhập Excel
+              </button>
+
+              <button
+                onClick={() => {
+                  exportDispatchesToExcel(
+                    filteredDispatches,
+                    DEFAULT_COLUMNS,
+                    'THEO DÕI TIẾN ĐỘ XỬ LÝ CÔNG VĂN',
+                    departments
+                  );
+                  showToast(`Đã xuất ${filteredDispatches.length} văn bản ra file Excel`);
+                }}
                 className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Xuất Excel
+                Xuất tất cả
               </button>
 
               <button
@@ -539,6 +611,19 @@ export const VienTruongDashboard: React.FC = () => {
                 selectedPvtId={null}
                 onSelectDispatch={handleOpenDetail}
                 onViewFiles={handleViewFiles}
+                selectedIds={selectedIds}
+                onToggleSelectRow={(id) =>
+                  setSelectedIds(prev =>
+                    prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+                  )
+                }
+                onToggleSelectAll={() =>
+                  setSelectedIds(prev =>
+                    prev.length === filteredDispatches.length
+                      ? []
+                      : filteredDispatches.map(d => d.id)
+                  )
+                }
               />
             </div>
 
@@ -548,6 +633,12 @@ export const VienTruongDashboard: React.FC = () => {
                 dispatches={filteredDispatches}
                 onSelectDispatch={handleOpenDetail}
                 onViewFiles={handleViewFiles}
+                selectedIds={selectedIds}
+                onToggleSelectRow={(id) =>
+                  setSelectedIds(prev =>
+                    prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+                  )
+                }
               />
             </div>
           </div>
@@ -564,7 +655,27 @@ export const VienTruongDashboard: React.FC = () => {
           setChuyenDeToEdit(null);
           setIsChuyenDeModalOpen(true);
         }}
-        onExport={() => exportDispatchesToExcel(filteredDispatches, DEFAULT_COLUMNS)}
+        onImport={() => setIsImportModalOpen(true)}
+        selectedCount={selectedIds.length}
+        onExportSelected={() => {
+          const picked = filteredDispatches.filter(d => selectedIds.includes(d.id));
+          exportDispatchesToExcel(
+            picked,
+            DEFAULT_COLUMNS,
+            'THEO DÕI TIẾN ĐỘ XỬ LÝ CÔNG VĂN',
+            departments,
+            'TheoDoi_CongVan_DaChon'
+          );
+          showToast(`Đã xuất ${picked.length} văn bản đã chọn ra file Excel`);
+        }}
+        onExport={() =>
+          exportDispatchesToExcel(
+            filteredDispatches,
+            DEFAULT_COLUMNS,
+            'THEO DÕI TIẾN ĐỘ XỬ LÝ CÔNG VĂN',
+            departments
+          )
+        }
       />
 
       {/* ═══ MODALS ═══ */}
@@ -847,6 +958,33 @@ export const VienTruongDashboard: React.FC = () => {
           if (!ok) throw new Error('Không thể xoá chuyên đề');
           setChuyenDeDetail(null);
           reload();
+        }}
+      />
+
+      {/* MODAL NHẬP EXCEL TỪ MẪU CHUẨN 11 CỘT */}
+      <ExcelImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        existingDispatches={dispatches}
+        columns={DEFAULT_COLUMNS}
+        onCommitImport={async (analysis, strategy, itemActions) => {
+          try {
+            showToast('Đang nhập và đồng bộ dữ liệu Excel với CSDL...', 'info');
+            const res = await commitExcelImportWithDbSync(
+              analysis,
+              strategy,
+              itemActions,
+              allUsers,
+              departments
+            );
+            await reload();
+            showToast(
+              `Nhập Excel hoàn tất: +${res.created} mới, ${res.updated} cập nhật${res.failed > 0 ? `, ${res.failed} lỗi` : ''}`,
+              res.failed > 0 ? 'info' : 'success'
+            );
+          } catch (err: any) {
+            showToast(err?.message || 'Lỗi nhập dữ liệu Excel', 'error');
+          }
         }}
       />
     </div>

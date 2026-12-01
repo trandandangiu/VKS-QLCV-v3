@@ -68,7 +68,97 @@ function formatToVN(date: Date): string {
   const m = String(vn.getUTCMonth() + 1).padStart(2, '0');
   const y = vn.getUTCFullYear();
   return `${d}/${m}/${y}`;
-};
+}
+
+/**
+ * Normalize any date value (ISO timestamp, YYYY-MM-DD, DD/MM/YYYY, Date)
+ * into strictly "YYYY-MM-DD" for HTML date inputs and form state.
+ */
+export function toISODateOnly(input?: string | Date | null): string {
+  if (!input) return '';
+
+  if (input instanceof Date) {
+    if (isNaN(input.getTime())) return '';
+    const vn = new Date(input.getTime() + 7 * 60 * 60 * 1000);
+    const y = vn.getUTCFullYear();
+    const m = String(vn.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(vn.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  const str = String(input).trim();
+  if (!str) return '';
+
+  // Pure YYYY-MM-DD or ISO timestamp YYYY-MM-DDT...
+  const isoPrefix = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/);
+  if (isoPrefix) {
+    const [, y, m, d, hh, mm, , tz] = isoPrefix;
+    // Pure date or midnight UTC (@db.Date) -> keep calendar date directly
+    if (hh === undefined || (hh === '00' && mm === '00' && (!tz || tz === 'Z'))) {
+      return `${y}-${m}-${d}`;
+    }
+    if (tz !== undefined) {
+      const dt = new Date(str);
+      if (!isNaN(dt.getTime())) {
+        const vn = new Date(dt.getTime() + 7 * 60 * 60 * 1000);
+        return `${vn.getUTCFullYear()}-${String(vn.getUTCMonth() + 1).padStart(2, '0')}-${String(vn.getUTCDate()).padStart(2, '0')}`;
+      }
+    }
+    return `${y}-${m}-${d}`;
+  }
+
+  // DD/MM/YYYY
+  const dmy = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) {
+    const [, d, m, y] = dmy;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+
+  const fallback = new Date(str);
+  if (!isNaN(fallback.getTime())) {
+    return toISODateOnly(fallback);
+  }
+  return '';
+}
+
+/**
+ * Format timestamp into Vietnam timezone (UTC+7) parts & strings.
+ */
+export function formatDateTimeVN(input?: string | Date | null): {
+  date: string;
+  time: string;
+  shortTime: string;
+  full: string;
+  shortFull: string;
+} {
+  if (!input) {
+    return { date: '—', time: '—', shortTime: '—', full: '—', shortFull: '—' };
+  }
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) {
+    const fallback = String(input);
+    return { date: fallback, time: '', shortTime: '', full: fallback, shortFull: fallback };
+  }
+  const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  const day = String(vn.getUTCDate()).padStart(2, '0');
+  const month = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const year = vn.getUTCFullYear();
+  const hour = String(vn.getUTCHours()).padStart(2, '0');
+  const min = String(vn.getUTCMinutes()).padStart(2, '0');
+  const sec = String(vn.getUTCSeconds()).padStart(2, '0');
+
+  const date = `${day}/${month}/${year}`;
+  const time = `${hour}:${min}:${sec}`;
+  const shortTime = `${hour}:${min}`;
+  return {
+    date,
+    time,
+    shortTime,
+    full: `${time} ${date}`,
+    shortFull: `${shortTime} ${date}`,
+  };
+}
+
 /**
  * Hiển thị thời gian tương đối: "Vừa xong", "5 phút trước", "2 giờ trước"...
  */
@@ -85,5 +175,5 @@ export function formatRelativeTime(isoString?: string | null): string {
   if (diff < 3600) return `${Math.floor(diff / 60)} phút trước`;
   if (diff < 86400) return `${Math.floor(diff / 3600)} giờ trước`;
   if (diff < 604800) return `${Math.floor(diff / 86400)} ngày trước`;
-  return new Date(isoString).toLocaleDateString('vi-VN');
+  return formatDate(isoString);
 }

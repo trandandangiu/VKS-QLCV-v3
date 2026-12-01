@@ -258,6 +258,7 @@ export const apiClient = {
     if (params?.assignedTpId) query.set('assignedTpId', params.assignedTpId);
     if (params?.dateFrom) query.set('dateFrom', params.dateFrom);
     if (params?.dateTo) query.set('dateTo', params.dateTo);
+    if (params?.includeDeleted) query.set('includeDeleted', 'true');
 
     const data = await request<{ success: boolean; dispatches: Dispatch[] }>(
       `/dispatches?${query.toString()}`
