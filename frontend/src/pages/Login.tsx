@@ -1,5 +1,6 @@
 // src/pages/Login.tsx
 import React, { useState, useEffect } from 'react';
+import { assetUrl } from '../config/env';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -76,7 +77,7 @@ export const Login: React.FC = () => {
       <main
         className="flex-1 w-full min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-12 relative overflow-hidden bg-cover bg-center bg-no-repeat"
         style={{
-          backgroundImage: 'url(/background.jpg)',
+          backgroundImage: `url(${assetUrl('background.jpg')})`,
           backgroundColor: '#9A1010',
         }}
       >
@@ -87,7 +88,7 @@ export const Login: React.FC = () => {
             <div className="relative mb-6 group">
               <div className="absolute -inset-5 bg-amber-400/30 rounded-full blur-2xl opacity-90 group-hover:opacity-100 transition-opacity" />
               <img
-                src="/logo.svg"
+                src={assetUrl('logo.svg')}
                 alt="Huy hiệu VKSND"
                 className="relative w-36 h-36 sm:w-44 sm:h-44 object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.35)] mx-auto transition-transform duration-300 hover:scale-105"
                 referrerPolicy="no-referrer"
@@ -114,7 +115,7 @@ export const Login: React.FC = () => {
               <div className="flex justify-center mb-4">
                 <div className="w-14 h-14 rounded-full bg-gradient-to-b from-amber-50 to-white p-2 shadow-sm border border-amber-200 flex items-center justify-center ring-2 ring-red-100">
                   <img
-                    src="/logo.svg"
+                    src={assetUrl('logo.svg')}
                     alt="Logo VKS"
                     className="w-full h-full object-contain drop-shadow"
                     referrerPolicy="no-referrer"

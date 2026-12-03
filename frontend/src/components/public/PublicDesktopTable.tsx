@@ -1,5 +1,6 @@
 // src/components/public/PublicDesktopTable.tsx
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../../config/env';
 import { formatDate } from '../../utils/format';
 import {
   Clock, AlertTriangle, CheckCircle2, Building2,
@@ -91,7 +92,7 @@ export const PublicDesktopTable: React.FC<Props> = ({
     const load = async () => {
       try {
         const token = localStorage.getItem('access_token');
-        const res = await fetch('/api/departments', {
+        const res = await fetch(`${API_BASE}/departments`, {
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),

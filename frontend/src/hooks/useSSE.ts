@@ -1,5 +1,6 @@
 // frontend/src/hooks/useSSE.ts
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { API_BASE } from '../config/env';
 
 type SSEHandler = (data: any) => void;
 
@@ -37,7 +38,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     }
 
     // EventSource không set được header → dùng query param
-    const url = `/api/sse/stream?token=${encodeURIComponent(token)}`;
+    const url = `${API_BASE}/sse/stream?token=${encodeURIComponent(token)}`;
 
     console.log('🔌 [SSE] Đang kết nối...');
     const es = new EventSource(url);

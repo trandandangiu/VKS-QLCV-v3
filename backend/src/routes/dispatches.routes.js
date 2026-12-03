@@ -88,6 +88,16 @@ router.get(
 );
 
 // ============================================
+// 2b. POST /api/dispatches/bulk-delete — PHẢI ĐẶT TRƯỚC /:id
+// ============================================
+router.post(
+  '/bulk-delete',
+  authenticate,
+  requirePermission('dispatch:delete'),
+  dispatchesController.bulkDeleteDispatches
+);
+
+// ============================================
 // 3. GET /api/dispatches/:id
 // ============================================
 /**

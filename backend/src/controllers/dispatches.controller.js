@@ -96,6 +96,19 @@ export const dispatchesController = {
       next(err);
     }
   },
+  async bulkDeleteDispatches(req, res, next) {
+    try {
+      const { ids, hard } = req.body || {};
+      const result = await dispatchesService.bulkDeleteDispatches(
+        ids,
+        req.user,
+        { hard: Boolean(hard) }
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
   // ============================================
   // 6. GET /api/dispatches/stats
   // ============================================

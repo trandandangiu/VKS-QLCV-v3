@@ -1,5 +1,6 @@
 // src/components/Header.tsx
 import React from 'react';
+import { assetUrl } from '../config/env';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { UserMenuDropdown } from './header/UserMenuDropdown';
@@ -25,7 +26,7 @@ export const Header: React.FC = () => {
           {/* Logo + Brand */}
           <Link to="/" className="flex items-center gap-2 sm:gap-3 shrink-0 group min-w-0">
             <img
-              src="/logo.svg"
+              src={assetUrl('logo.svg')}
               alt="Logo VKSND"
               className="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 object-contain shrink-0 drop-shadow-sm group-hover:scale-105 transition"
               referrerPolicy="no-referrer"

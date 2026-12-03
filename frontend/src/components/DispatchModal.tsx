@@ -11,6 +11,7 @@ import {
 } from '../services/excelService';
 import { AttachmentUploader, AttachmentItem } from './attachments/AttachmentUploader';
 import { apiClient } from '../services/apiClient';
+import { API_BASE } from '../config/env';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { AgencyCombobox } from './ui/AgencyCombobox';
@@ -210,7 +211,7 @@ export const DispatchModal: React.FC<DispatchModalProps> = ({
     const load = async () => {
       try {
         const token = localStorage.getItem('access_token');
-        const res = await fetch('/api/departments', {
+        const res = await fetch(`${API_BASE}/departments`, {
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),

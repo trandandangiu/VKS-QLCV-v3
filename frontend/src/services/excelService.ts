@@ -675,6 +675,33 @@ export const parseRowsToAnalysis = (
     return `${soKey}|${agencyKey}|${yearKey}`;
   };
 
+  // Layer 1: Auto-deduplicate rows inside the uploaded Excel file using composite key
+  const seenInFile = new Set<string>();
+  const uniqueParsedItems: Dispatch[] = [];
+  const inFileDuplicates: Array<{
+    rowIndex: number;
+    soCongVan: string;
+    tenCongVan: string;
+    donViBanHanh: string;
+    year: string;
+  }> = [];
+
+  parsedItems.forEach((item, idx) => {
+    const key = buildCompositeKey(item);
+    if (key && seenInFile.has(key)) {
+      inFileDuplicates.push({
+        rowIndex: idx + 1,
+        soCongVan: item.soCongVan || '',
+        tenCongVan: item.tenCongVan || '',
+        donViBanHanh: item.donViBanHanh || '',
+        year: extractDispatchYear(item),
+      });
+      return;
+    }
+    if (key) seenInFile.add(key);
+    uniqueParsedItems.push(item);
+  });
+
   const newItems: Dispatch[] = [];
   const existingMatches: ReconciledExistingItem[] = [];
 
@@ -698,7 +725,8 @@ export const parseRowsToAnalysis = (
     ghiChu: 'Ghi chú'
   };
 
-  parsedItems.forEach(incoming => {
+  // Layer 2: Reconcile deduplicated rows against existing DB records
+  uniqueParsedItems.forEach(incoming => {
     const compositeKey = buildCompositeKey(incoming);
     const matchedExisting = compositeKey ? existingMap.get(compositeKey) : null;
 
@@ -746,7 +774,7 @@ export const parseRowsToAnalysis = (
         existing: matchedExisting,
         incoming,
         differences,
-        action: 'UPDATE'
+        action: 'SKIP'
       });
     } else {
       newItems.push(incoming);
@@ -758,6 +786,7 @@ export const parseRowsToAnalysis = (
     totalRowsParsed: parsedItems.length,
     newItems,
     existingMatches,
+    inFileDuplicates,
     unrecognizedColumns,
     detectedColumns
   };

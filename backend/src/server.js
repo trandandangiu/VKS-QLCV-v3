@@ -44,7 +44,11 @@ app.use(cors({
       origin === 'http://app.vksqlcv.com' ||
       origin === 'https://app.vksqlcv.com' ||
       origin === 'http://api.vksqlcv.com' ||
-      origin === 'https://api.vksqlcv.com';
+      origin === 'https://api.vksqlcv.com' ||
+      origin === 'http://vkstphcm.gov.vn' ||
+      origin === 'https://vkstphcm.gov.vn' ||
+      origin === 'http://www.vkstphcm.gov.vn' ||
+      origin === 'https://www.vkstphcm.gov.vn';
 
     if (allowed) {
       return callback(null, true);

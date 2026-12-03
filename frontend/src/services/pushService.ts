@@ -1,4 +1,5 @@
 // frontend/src/services/pushService.ts
+import { API_BASE } from '../config/env';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -11,10 +12,41 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 8000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getReadyServiceWorker(timeoutMs = 5000): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
+  if (!window.isSecureContext) return null;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (!existing) return null;
+    const readyPromise = navigator.serviceWorker.ready;
+    const timeoutPromise = new Promise<null>(resolve =>
+      setTimeout(() => resolve(null), timeoutMs)
+    );
+    return await Promise.race([readyPromise, timeoutPromise]);
+  } catch {
+    return null;
+  }
+}
+
 export const pushService = {
   isSupported(): boolean {
     return (
       typeof window !== 'undefined' &&
+      window.isSecureContext &&
       'serviceWorker' in navigator &&
       'PushManager' in window &&
       'Notification' in window
@@ -28,10 +60,13 @@ export const pushService = {
 
   async getVapidPublicKey(): Promise<string | null> {
     try {
-      // ⭐ KHÔNG gửi token — route này public
-      const res = await fetch('/api/push/vapid-public-key');
+      const res = await fetchWithTimeout(`${API_BASE}/push/vapid-public-key`);
+      if (!res.ok) return null;
       const data = await res.json();
-      return data.success ? data.publicKey : null;
+      if (data?.success && typeof data.publicKey === 'string' && data.publicKey.trim()) {
+        return data.publicKey.trim();
+      }
+      return null;
     } catch {
       return null;
     }
@@ -47,7 +82,8 @@ export const pushService = {
   async isSubscribed(): Promise<boolean> {
     if (!this.isSupported()) return false;
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await getReadyServiceWorker();
+      if (!reg) return false;
       const sub = await reg.pushManager.getSubscription();
       return !!sub;
     } catch {
@@ -56,33 +92,30 @@ export const pushService = {
   },
 
   /**
-   * ⭐ Subscribe — CHO PHÉP KHÁCH (không cần login)
+   * Subscribe Web Push — allows both guests and logged-in users without hanging UI
    */
   async subscribe(): Promise<boolean> {
     if (!this.isSupported()) {
-      console.warn('⚠️  Push không được hỗ trợ');
       return false;
     }
 
     try {
-      // 1. Xin quyền
       const perm = await this.askPermission();
       if (perm !== 'granted') {
-        console.warn('⚠️  Người dùng từ chối quyền thông báo');
         return false;
       }
 
-      // 2. Lấy Service Worker registration
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await getReadyServiceWorker();
+      if (!registration) {
+        return false;
+      }
 
-      // 3. Kiểm tra subscription cũ
       let subscription = await registration.pushManager.getSubscription();
 
-      // 4. Nếu chưa có → tạo mới
       if (!subscription) {
         const vapidPublicKey = await this.getVapidPublicKey();
         if (!vapidPublicKey) {
-          console.error('❌ Không lấy được VAPID public key');
+          console.warn('⚠️ Không lấy được VAPID public key');
           return false;
         }
 
@@ -92,9 +125,8 @@ export const pushService = {
         });
       }
 
-      // ⭐ 5. Gửi subscription — token optional (khách OK)
       const token = localStorage.getItem('access_token');
-      const res = await fetch('/api/push/subscribe', {
+      const res = await fetchWithTimeout(`${API_BASE}/push/subscribe`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -103,25 +135,22 @@ export const pushService = {
         body: JSON.stringify({ subscription: subscription.toJSON() }),
       });
 
-      const data = await res.json();
-      if (data.success) {
-        console.log(
-          '✅ [PUSH] Đã đăng ký nhận thông báo',
-          data.isGuest ? '(khách)' : ''
-        );
-        return true;
+      if (!res.ok) {
+        return false;
       }
-      console.error('❌ Backend từ chối subscription:', data);
-      return false;
+
+      const data = await res.json();
+      return Boolean(data?.success);
     } catch (err) {
-      console.error('❌ Lỗi đăng ký push:', err);
+      console.warn('⚠️ Lỗi đăng ký push:', err);
       return false;
     }
   },
 
   async unsubscribe(): Promise<boolean> {
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await getReadyServiceWorker();
+      if (!registration) return true;
       const subscription = await registration.pushManager.getSubscription();
       if (!subscription) return true;
 
@@ -129,7 +158,7 @@ export const pushService = {
       await subscription.unsubscribe();
 
       const token = localStorage.getItem('access_token');
-      await fetch('/api/push/unsubscribe', {
+      await fetchWithTimeout(`${API_BASE}/push/unsubscribe`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -140,20 +169,15 @@ export const pushService = {
 
       return true;
     } catch (err) {
-      console.error('❌ Lỗi hủy push:', err);
+      console.warn('⚠️ Lỗi hủy push:', err);
       return false;
     }
   },
 
-  /**
-   * ⭐ Test push
-   * Nếu truyền endpoint → test 1 sub cụ thể (dùng cho khách)
-   * Nếu không → test sub của user hiện tại
-   */
   async testPush(endpoint?: string): Promise<{ success: boolean; sent?: number; message?: string }> {
     try {
       const token = localStorage.getItem('access_token');
-      const res = await fetch('/api/push/test', {
+      const res = await fetchWithTimeout(`${API_BASE}/push/test`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -161,9 +185,12 @@ export const pushService = {
         },
         body: JSON.stringify({ endpoint }),
       });
+      if (!res.ok) {
+        return { success: false, message: `HTTP ${res.status}` };
+      }
       return await res.json();
     } catch (err: any) {
-      return { success: false, message: err.message };
+      return { success: false, message: err?.message || 'Lỗi kết nối' };
     }
   },
 };

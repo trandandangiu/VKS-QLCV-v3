@@ -7,6 +7,7 @@ import { AssignTpModal } from '../components/AssignTpModal';
 import { DispatchModal } from '../components/DispatchModal';
 import { DispatchDetailDrawer } from '../components/DispatchDetailDrawer';
 import { apiClient } from '../services/apiClient';
+import { API_BASE } from '../config/env';
 import { Dispatch } from '../types/dispatch';
 import { DEFAULT_COLUMNS } from '../constants/columns';
 import {
@@ -118,7 +119,7 @@ export const VienTruongDashboard: React.FC = () => {
     const loadDepts = async () => {
       try {
         const token = localStorage.getItem('access_token');
-        const res = await fetch('/api/departments', {
+        const res = await fetch(`${API_BASE}/departments`, {
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),

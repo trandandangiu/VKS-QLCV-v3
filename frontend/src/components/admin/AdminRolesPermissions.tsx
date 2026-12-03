@@ -1,5 +1,6 @@
 // src/components/admin/AdminRolesPermissions.tsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { API_BASE } from '../../config/env';
 import {
   ShieldCheck,
   KeyRound,
@@ -77,8 +78,8 @@ export const AdminRolesPermissions: React.FC<AdminRolesPermissionsProps> = ({ sh
     setError(null);
     try {
       const [rolesRes, permsRes] = await Promise.all([
-        fetch('/api/roles', { headers: authHeaders() }).then(r => r.json()),
-        fetch('/api/permissions', { headers: authHeaders() }).then(r => r.json()),
+        fetch(`${API_BASE}/roles`, { headers: authHeaders() }).then(r => r.json()),
+        fetch(`${API_BASE}/permissions`, { headers: authHeaders() }).then(r => r.json()),
       ]);
 
       if (!rolesRes.success) throw new Error(rolesRes.message || 'Không tải được danh sách vai trò');
@@ -105,7 +106,7 @@ export const AdminRolesPermissions: React.FC<AdminRolesPermissionsProps> = ({ sh
   const loadRoleDetail = useCallback(async (roleId: number) => {
     setIsLoadingRole(true);
     try {
-      const res = await fetch(`/api/roles/${roleId}`, { headers: authHeaders() }).then(r => r.json());
+      const res = await fetch(`${API_BASE}/roles/${roleId}`, { headers: authHeaders() }).then(r => r.json());
       if (!res.success || !res.role) {
         throw new Error(res.message || 'Không tải được quyền của vai trò');
       }
@@ -183,7 +184,7 @@ export const AdminRolesPermissions: React.FC<AdminRolesPermissionsProps> = ({ sh
     if (!selectedRole) return;
     setIsSaving(true);
     try {
-      const res = await fetch(`/api/roles/${selectedRole.id}/permissions`, {
+      const res = await fetch(`${API_BASE}/roles/${selectedRole.id}/permissions`, {
         method: 'PUT',
         headers: authHeaders(),
         body: JSON.stringify({ permissionIds: draftPermIds }),

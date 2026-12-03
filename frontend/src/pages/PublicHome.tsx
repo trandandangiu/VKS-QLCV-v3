@@ -1,5 +1,6 @@
 // src/pages/PublicHome.tsx
 import React, { useState, useEffect, useMemo } from 'react';
+import { assetUrl } from '../config/env';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatDate } from '../utils/format';
 import { PublicMobileCards } from '../components/public/PublicMobileCards';
@@ -587,7 +588,7 @@ export const PublicHome: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 sm:gap-3.5 min-w-0 flex-1">
               <img
-                src="/logo.svg"
+                src={assetUrl('logo.svg')}
                 alt="Huy hiệu VKSND"
                 className="w-9 h-9 sm:w-12 sm:h-12 lg:w-14 lg:h-14 object-contain shrink-0 drop-shadow-sm"
                 referrerPolicy="no-referrer"

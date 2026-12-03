@@ -4,7 +4,13 @@
   import { defineConfig } from 'vite';
   import { VitePWA } from 'vite-plugin-pwa';
 
-  export default defineConfig({
+  export default defineConfig(() => {
+    const rawBase = process.env.VITE_BASE_PATH || '/';
+    const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+    const basePrefix = base === '/' ? '' : base.replace(/\/$/, '');
+
+    return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -27,27 +33,29 @@
           background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait',
-          scope: '/',
-          start_url: '/',
+          scope: base,
+          start_url: base,
           lang: 'vi',
           categories: ['productivity', 'government', 'business'],
 
           icons: [
             {
-              src: '/icons/192.png',
+              src: `${basePrefix}/icons/192.png`,
               sizes: '192x192',
               type: 'image/png',
+              purpose: 'any',
             },
             {
-              src: '/icons/512.png',
-              sizes: 'any',
-              type: 'image/png',
-            },
-            {
-              src: '/icons/icon-maskable-512.png',
+              src: `${basePrefix}/icons/512.png`,
               sizes: '512x512',
               type: 'image/png',
-              purpose: 'maskable',
+              purpose: 'any',
+            },
+            {
+              src: `${basePrefix}/icons/256.png`,
+              sizes: '256x256',
+              type: 'image/png',
+              purpose: 'any',
             },
           ],
 
@@ -56,14 +64,14 @@
               name: 'Xem công văn',
               short_name: 'Công văn',
               description: 'Mở danh sách công văn',
-              url: '/?view=dispatches',
-              icons: [{ src: '/icons/192.png', sizes: '192x192' }],
+              url: `${base}?view=dispatches`,
+              icons: [{ src: `${basePrefix}/icons/192.png`, sizes: '192x192' }],
             },
             {
               name: 'Đăng nhập',
               short_name: 'Đăng nhập',
-              url: '/login',
-              icons: [{ src: '/icons/192.png', sizes: '192x192' }],
+              url: `${basePrefix}/login`,
+              icons: [{ src: `${basePrefix}/icons/192.png`, sizes: '192x192' }],
             },
           ],
         },
@@ -106,4 +114,5 @@
         },
       },
     },
+    };
   });

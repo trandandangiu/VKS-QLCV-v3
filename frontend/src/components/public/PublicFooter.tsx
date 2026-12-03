@@ -1,5 +1,6 @@
 // src/components/public/PublicFooter.tsx
 import React from 'react';
+import { assetUrl } from '../../config/env';
 import { Building2, MapPin, Phone, Mail, Globe, ShieldCheck } from 'lucide-react';
 
 export const PublicFooter: React.FC = () => {
@@ -13,7 +14,7 @@ export const PublicFooter: React.FC = () => {
           <div>
             <div className="flex items-center gap-3 mb-3">
               <img
-                src="/logo.svg"
+                src={assetUrl('logo.svg')}
                 alt="Logo VKS"
                 className="w-12 h-12 object-contain"
               />

@@ -10,9 +10,17 @@ const router = express.Router();
  * Client lấy VAPID public key để subscribe
  */
 router.get('/vapid-public-key', (req, res) => {
+  const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
+  if (!publicKey) {
+    return res.json({
+      success: false,
+      publicKey: null,
+      message: 'Web Push chưa được cấu hình trên server',
+    });
+  }
   res.json({
     success: true,
-    publicKey: process.env.VAPID_PUBLIC_KEY,
+    publicKey,
   });
 });
 

@@ -46,21 +46,26 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   const [analysis, setAnalysis] = useState<ExcelImportAnalysis | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'NEW' | 'EXISTING'>('NEW');
-  const [strategy, setStrategy] = useState<ReconciliationStrategy>('UPDATE_EXISTING');
+  const [strategy, setStrategy] = useState<ReconciliationStrategy>('SKIP_EXISTING');
   const [itemActions, setItemActions] = useState<Record<string, 'UPDATE' | 'SKIP' | 'APPEND'>>({});
+  const [showInFileDuplicates, setShowInFileDuplicates] = useState(false);
 
   if (!isOpen) return null;
 
   const handleProcessAnalysisResult = (result: ExcelImportAnalysis) => {
     setAnalysis(result);
+    setStrategy('SKIP_EXISTING');
+    setShowInFileDuplicates(false);
 
     const initialActions: Record<string, 'UPDATE' | 'SKIP' | 'APPEND'> = {};
     result.existingMatches.forEach(match => {
-      initialActions[match.existing.id] = 'UPDATE';
+      initialActions[match.existing.id] = 'SKIP';
     });
     setItemActions(initialActions);
 
-    if (result.existingMatches.length > 0) {
+    if (result.newItems.length > 0) {
+      setActiveTab('NEW');
+    } else if (result.existingMatches.length > 0) {
       setActiveTab('EXISTING');
     } else {
       setActiveTab('NEW');
@@ -289,20 +294,51 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 </div>
               </div>
 
+              {/* Layer 1: In-file auto-deduplication notice */}
+              {analysis.inFileDuplicates && analysis.inFileDuplicates.length > 0 && (
+                <div className="bg-blue-50 rounded-xl p-3.5 border border-blue-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4 text-blue-600 shrink-0" />
+                      Đã tự động lọc bỏ {analysis.inFileDuplicates.length} dòng bị trùng ngay trong file Excel (trùng Số CV + Đơn vị + Năm)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowInFileDuplicates(prev => !prev)}
+                      className="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer"
+                    >
+                      {showInFileDuplicates ? 'Ẩn danh sách' : 'Xem các dòng đã lọc'}
+                    </button>
+                  </div>
+                  {showInFileDuplicates && (
+                    <div className="bg-white rounded-lg border border-blue-100 p-2.5 max-h-36 overflow-y-auto space-y-1">
+                      {analysis.inFileDuplicates.map((dup, i) => (
+                        <div key={i} className="text-[11px] text-slate-700 flex items-center gap-2 truncate">
+                          <span className="text-slate-400 font-mono">Dòng #{dup.rowIndex}</span>
+                          <span className="font-mono font-bold text-blue-800">{dup.soCongVan}</span>
+                          <span className="text-slate-500">({dup.donViBanHanh || 'Chưa rõ đơn vị'} · {dup.year})</span>
+                          <span className="truncate text-slate-600">— {dup.tenCongVan}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Status Notice */}
               {analysis.existingMatches.length > 0 && (
                 <div className="bg-amber-50 rounded-xl p-4 border border-amber-300 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
                       <AlertCircle className="w-4 h-4 text-amber-600" />
-                      Phát hiện {analysis.existingMatches.length} công văn trùng khớp với dữ liệu trên màn hình
+                      Phát hiện {analysis.existingMatches.length} công văn trùng khớp với hệ thống (đang tự động lọc bỏ)
                     </span>
-                    <span className="text-xs bg-amber-200/80 text-amber-900 font-bold px-2.5 py-0.5 rounded-full">
-                      Cần đối chiếu
+                    <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full">
+                      Tự động lọc trùng
                     </span>
                   </div>
                   <p className="text-xs text-amber-800">
-                    Hệ thống tìm thấy số hiệu công văn đã có sẵn trên trang chính. Chọn cách xử lý đối chiếu:
+                    Mặc định hệ thống <strong>tự động bỏ qua các dòng trùng</strong> (theo Số CV + Đơn vị ban hành + Năm) và chỉ nhập văn bản mới. Bạn có thể chọn lại bên dưới nếu muốn ghi đè:
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">

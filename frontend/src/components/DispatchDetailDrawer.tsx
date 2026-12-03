@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ColumnDefinition, Dispatch } from '../types/dispatch';
 import { apiClient } from '../services/apiClient';
+import { API_BASE } from '../config/env';
 import { calculateTimeRemaining } from '../services/excelService';
 
 // ============================================
@@ -179,7 +180,7 @@ export const DispatchDetailDrawer: React.FC<DispatchDetailDrawerProps> = ({
         const [pvts, tps, deptsRes] = await Promise.all([
           apiClient.getAllUsers({ role: 'PHO_VIEN_TRUONG', limit: 100 }),
           apiClient.getAllUsers({ role: 'TRUONG_PHONG', limit: 100 }),
-          fetch('/api/departments', {
+          fetch(`${API_BASE}/departments`, {
             headers: {
               'Content-Type': 'application/json',
               ...(localStorage.getItem('access_token')
@@ -539,7 +540,7 @@ export const DispatchDetailDrawer: React.FC<DispatchDetailDrawerProps> = ({
     if (token) params.set('token', token);
     params.set('inline', '1');
 
-    const url = `/api/attachments/${att.id}/download?${params.toString()}`;
+    const url = `${API_BASE}/attachments/${att.id}/download?${params.toString()}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 

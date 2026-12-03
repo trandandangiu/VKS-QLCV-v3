@@ -511,6 +511,7 @@ const addDispatch = useCallback(
     // Setters
     setFilters,
     setColumns,
+    setSelectedIds,
 
     // Actions
     handleSort,

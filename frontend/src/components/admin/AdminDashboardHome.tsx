@@ -1,5 +1,6 @@
 // src/components/admin/AdminDashboardHome.tsx
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../../config/env';
 import {
   Users,
   FileSpreadsheet,
@@ -127,9 +128,9 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({ onNaviga
       };
 
       const [statsRes, dispatchStatsRes, logsRes] = await Promise.all([
-        fetch('/api/admin/database/stats', { headers }),
-        fetch('/api/dispatches/stats', { headers }),
-        fetch('/api/admin/audit-logs?limit=8', { headers }),
+        fetch(`${API_BASE}/admin/database/stats`, { headers }),
+        fetch(`${API_BASE}/dispatches/stats`, { headers }),
+        fetch(`${API_BASE}/admin/audit-logs?limit=8`, { headers }),
       ]);
 
       // Stats

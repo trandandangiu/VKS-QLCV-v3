@@ -1,5 +1,6 @@
 // src/components/chuyende/ChuyenDeModal.tsx
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../../config/env';
 import {
   X, FileText, Save, UserCheck, CornerDownRight,
   Calendar, Clock, Users, Paperclip, AlertCircle,
@@ -104,7 +105,7 @@ export const ChuyenDeModal: React.FC<ChuyenDeModalProps> = ({
     const load = async () => {
       try {
         const token = localStorage.getItem('access_token');
-        const res = await fetch('/api/departments', {
+        const res = await fetch(`${API_BASE}/departments`, {
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),

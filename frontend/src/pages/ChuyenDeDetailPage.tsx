@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { Dispatch } from '../types/dispatch';
 import { apiClient } from '../services/apiClient';
+import { API_BASE } from '../config/env';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import {
@@ -248,7 +249,7 @@ const ChuyenDeDetailInner: React.FC = () => {
     if (token) params.set('token', token);
     params.set('inline', '1');
     window.open(
-      `/api/attachments/${att.id}/download?${params.toString()}`,
+      `${API_BASE}/attachments/${att.id}/download?${params.toString()}`,
       '_blank',
       'noopener,noreferrer'
     );

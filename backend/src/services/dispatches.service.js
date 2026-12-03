@@ -727,6 +727,128 @@ export const dispatchesService = {
       message: `Đã xóa vĩnh viễn công văn "${dispatch.soCongVan}"`,
     };
   },
+
+  // ============================================
+  // 5c. XÓA HÀNG LOẠT CÔNG VĂN (BULK DELETE)
+  // ============================================
+  async bulkDeleteDispatches(ids, currentUser, { hard = false } = {}) {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw { status: 400, message: 'Vui lòng chọn ít nhất 1 công văn để xóa' };
+    }
+
+    const uniqueIds = Array.from(
+      new Set(ids.map(id => String(id || '').trim()).filter(Boolean))
+    );
+    if (uniqueIds.length === 0) {
+      throw { status: 400, message: 'Danh sách ID công văn không hợp lệ' };
+    }
+    if (uniqueIds.length > 500) {
+      throw { status: 400, message: 'Chỉ hỗ trợ xóa tối đa 500 công văn mỗi lần' };
+    }
+
+    const isAdminOrVt =
+      currentUser.roles?.includes('ADMIN') ||
+      currentUser.roles?.includes('VIEN_TRUONG');
+
+    if (hard && !isAdminOrVt) {
+      throw { status: 403, message: 'Chỉ Admin hoặc Viện trưởng mới được xóa vĩnh viễn hàng loạt' };
+    }
+
+    const existing = await prisma.dispatch.findMany({
+      where: {
+        id: { in: uniqueIds },
+        ...(hard ? {} : { deletedAt: null }),
+      },
+      select: {
+        id: true,
+        soCongVan: true,
+        tenCongVan: true,
+        attachments: { select: { filePath: true } },
+      },
+    });
+
+    if (existing.length === 0) {
+      return {
+        success: true,
+        deletedCount: 0,
+        skippedCount: uniqueIds.length,
+        message: 'Không có công văn nào cần xóa',
+      };
+    }
+
+    const foundIds = existing.map(d => d.id);
+    const sampleNumbers = existing.slice(0, 20).map(d => d.soCongVan);
+
+    if (hard) {
+      // Remove physical attachment files best-effort
+      try {
+        const fs = await import('fs');
+        for (const disp of existing) {
+          for (const att of disp.attachments || []) {
+            if (att.filePath && fs.existsSync(att.filePath)) {
+              fs.unlinkSync(att.filePath);
+            }
+          }
+        }
+      } catch (fsErr) {
+        console.warn('⚠️ Lỗi xóa file vật lý khi bulk hard delete:', fsErr.message);
+      }
+
+      await prisma.$transaction(async tx => {
+        await tx.auditLog.create({
+          data: {
+            userId: currentUser.id,
+            userName: currentUser.fullName,
+            userRole: currentUser.roles?.[0] || 'ADMIN',
+            action: 'BULK_HARD_DELETE_DISPATCH',
+            entityType: 'dispatch',
+            entityId: foundIds[0],
+            oldValue: {
+              deletedCount: foundIds.length,
+              sampleSoCongVan: sampleNumbers,
+              ids: foundIds.slice(0, 50),
+            },
+          },
+        });
+
+        await tx.dispatch.deleteMany({
+          where: { id: { in: foundIds } },
+        });
+      });
+    } else {
+      await prisma.$transaction(async tx => {
+        await tx.dispatch.updateMany({
+          where: { id: { in: foundIds }, deletedAt: null },
+          data: { deletedAt: new Date() },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            userId: currentUser.id,
+            userName: currentUser.fullName,
+            userRole: currentUser.roles?.[0] || 'ADMIN',
+            action: 'BULK_DELETE_DISPATCH',
+            entityType: 'dispatch',
+            entityId: foundIds[0],
+            oldValue: {
+              deletedCount: foundIds.length,
+              sampleSoCongVan: sampleNumbers,
+              ids: foundIds.slice(0, 50),
+            },
+          },
+        });
+      });
+    }
+
+    return {
+      success: true,
+      deletedCount: foundIds.length,
+      skippedCount: uniqueIds.length - foundIds.length,
+      message: hard
+        ? `Đã xóa vĩnh viễn ${foundIds.length} công văn`
+        : `Đã xóa ${foundIds.length} công văn`,
+    };
+  },
   // ============================================
   // 6. THỐNG KÊ
   // ⭐ Cho phép KHÁCH truy cập

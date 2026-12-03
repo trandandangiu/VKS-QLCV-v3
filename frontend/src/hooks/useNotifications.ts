@@ -1,6 +1,7 @@
 // frontend/src/hooks/useNotifications.ts
 import { useState, useEffect, useCallback } from 'react';
 import { apiClient } from '../services/apiClient';
+import { assetUrl } from '../config/env';
 import { useSSE } from './useSSE';
 
 export interface NotificationItem {
@@ -19,8 +20,13 @@ export function useNotifications() {
   const [latestNotification, setLatestNotification] = useState<NotificationItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // ⭐ Load ban đầu
+  // ⭐ Load ban đầu (chỉ gọi khi đã có token đăng nhập để tránh lỗi 401)
   const loadInitial = useCallback(async () => {
+    const token = apiClient.getToken();
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
     try {
       setIsLoading(true);
       const list = await apiClient.getNotifications({ page: 1 });
@@ -40,9 +46,9 @@ export function useNotifications() {
     loadInitial();
   }, [loadInitial]);
 
-  // ⭐ SSE — nhận realtime
+  // ⭐ SSE — nhận realtime (chỉ bật khi đã có token)
   const { isConnected } = useSSE({
-    enabled: true,
+    enabled: Boolean(apiClient.getToken()),
     onNotification: (notif: NotificationItem) => {
       console.log('🔔 Nhận notification realtime:', notif);
 
@@ -63,8 +69,8 @@ export function useNotifications() {
         try {
           new Notification(notif.title, {
             body: notif.content || '',
-            icon: '/icons/192.png',
-            badge: '/icons/192.png',
+            icon: assetUrl('icons/192.png'),
+            badge: assetUrl('icons/192.png'),
             tag: notif.dispatchId ? `dispatch-${notif.dispatchId}-${notif.type}` : notif.id,
           });
         } catch (err) {

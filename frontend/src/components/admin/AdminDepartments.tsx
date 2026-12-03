@@ -1,5 +1,6 @@
 // src/components/admin/AdminDepartments.tsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { API_BASE } from '../../config/env';
 import {
   Building,
   Plus,
@@ -87,7 +88,7 @@ export const AdminDepartments: React.FC<AdminDepartmentsProps> = ({
     setError(null);
     try {
       const token = localStorage.getItem('access_token');
-      const res = await fetch('/api/departments', {
+      const res = await fetch(`${API_BASE}/departments`, {
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -156,8 +157,8 @@ export const AdminDepartments: React.FC<AdminDepartmentsProps> = ({
       const token = localStorage.getItem('access_token');
       const url =
         editModal.mode === 'create'
-          ? '/api/departments'
-          : `/api/departments/${editModal.dept?.id}`;
+          ? `${API_BASE}/departments`
+          : `${API_BASE}/departments/${editModal.dept?.id}`;
 
       const method = editModal.mode === 'create' ? 'POST' : 'PUT';
 
@@ -192,7 +193,7 @@ export const AdminDepartments: React.FC<AdminDepartmentsProps> = ({
     if (!deleteModal.dept) return;
     try {
       const token = localStorage.getItem('access_token');
-      const res = await fetch(`/api/departments/${deleteModal.dept.id}`, {
+      const res = await fetch(`${API_BASE}/departments/${deleteModal.dept.id}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',

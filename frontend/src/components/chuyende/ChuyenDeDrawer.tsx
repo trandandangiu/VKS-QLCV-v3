@@ -1,5 +1,6 @@
 // src/components/chuyende/ChuyenDeDrawer.tsx
 import React, { useEffect, useState, useMemo } from 'react';
+import { API_BASE } from '../../config/env';
 import {
   X, Clock, CheckCircle2, Lock, AlertCircle, Loader2,
   UserCheck, CornerDownRight, FileText, Paperclip,
@@ -177,7 +178,7 @@ export const ChuyenDeDrawer: React.FC<ChuyenDeDrawerProps> = ({
     (async () => {
       try {
         const token = localStorage.getItem('access_token');
-        const res = await fetch('/api/departments', {
+        const res = await fetch(`${API_BASE}/departments`, {
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -504,7 +505,7 @@ export const ChuyenDeDrawer: React.FC<ChuyenDeDrawerProps> = ({
     if (token) params.set('token', token);
     params.set('inline', '1');
     window.open(
-      `/api/attachments/${att.id}/download?${params.toString()}`,
+      `${API_BASE}/attachments/${att.id}/download?${params.toString()}`,
       '_blank',
       'noopener,noreferrer'
     );

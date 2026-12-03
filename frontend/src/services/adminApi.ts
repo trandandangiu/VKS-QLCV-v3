@@ -6,8 +6,7 @@ import {
   Session,
   DatabaseStats,
 } from '../types/admin';
-
-const API_BASE = '/api';
+import { API_BASE } from '../config/env';
 
 const getAuthHeaders = (): Record<string, string> => {
   const token = localStorage.getItem('access_token');

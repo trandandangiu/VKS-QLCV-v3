@@ -22,6 +22,7 @@ import { AdminRolesPermissions } from '../components/admin/AdminRolesPermissions
 import { AdminStatsView } from '../components/admin/AdminStatsView';
 import { useDispatches } from '../hooks/useDispatches';
 import { apiClient } from '../services/apiClient';
+import { API_BASE } from '../config/env';
 import {
   exportDispatchesToExcel,
   resolveDispatchStatus,
@@ -48,6 +49,7 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  Trash2,
   Menu,
   X,
 } from 'lucide-react';
@@ -69,8 +71,8 @@ export const AdminDashboard: React.FC = () => {
     dispatches,
     columns,
     selectedIds,
+    setSelectedIds,
     toggleSelectRow,
-    toggleSelectAll,
     addDispatch,
     updateDispatch,
     deleteDispatch,
@@ -89,7 +91,7 @@ export const AdminDashboard: React.FC = () => {
     const loadDepts = async () => {
       try {
         const token = localStorage.getItem('access_token');
-        const res = await fetch('/api/departments', {
+        const res = await fetch(`${API_BASE}/departments`, {
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -118,6 +120,9 @@ export const AdminDashboard: React.FC = () => {
   const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
   const [dispatchToEdit, setDispatchToEdit] = useState<Dispatch | null>(null);
   const [detailDispatch, setDetailDispatch] = useState<Dispatch | null>(null);
+  const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [bulkDeleteHard, setBulkDeleteHard] = useState(false);
   const [chuyenDeDetail, setChuyenDeDetail] = useState<Dispatch | null>(null);
   const [isChuyenDeModalOpen, setIsChuyenDeModalOpen] = useState(false);
   const [chuyenDeToEdit, setChuyenDeToEdit] = useState<Dispatch | null>(null);
@@ -590,25 +595,49 @@ export const AdminDashboard: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  {selectedIds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const picked = visibleDispatches.filter(d => selectedIds.includes(d.id));
-                        exportDispatchesToExcel(
-                          picked,
-                          columns,
-                          'THEO DÕI TIẾN ĐỘ XỬ LÝ CÔNG VĂN',
-                          departments,
-                          'TheoDoi_CongVan_DaChon'
-                        );
-                        showToast(`Đã xuất ${picked.length} văn bản đã chọn ra Excel`);
-                      }}
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-xs transition cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Xuất đã chọn ({selectedIds.length})
-                    </button>
+                  {selectedIds.filter(id => visibleDispatches.some(d => d.id === id)).length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const picked = visibleDispatches.filter(d => selectedIds.includes(d.id));
+                          exportDispatchesToExcel(
+                            picked,
+                            columns,
+                            'THEO DÕI TIẾN ĐỘ XỬ LÝ CÔNG VĂN',
+                            departments,
+                            'TheoDoi_CongVan_DaChon'
+                          );
+                          showToast(`Đã xuất ${picked.length} văn bản đã chọn ra Excel`);
+                        }}
+                        className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-xs transition cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Xuất đã chọn ({selectedIds.filter(id => visibleDispatches.some(d => d.id === id)).length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBulkDeleteHard(false);
+                          setIsBulkDeleteModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-xs transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Xóa đã chọn ({selectedIds.filter(id => visibleDispatches.some(d => d.id === id)).length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIds([])}
+                        className="inline-flex items-center gap-1 h-9 px-2.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer"
+                        title="Bỏ chọn tất cả"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        Bỏ chọn
+                      </button>
+                    </>
                   )}
 
                   <button
@@ -697,7 +726,12 @@ export const AdminDashboard: React.FC = () => {
                     onDelete={handleDeleteDispatch}
                     selectedIds={selectedIds}
                     onToggleSelectRow={toggleSelectRow}
-                    onToggleSelectAll={toggleSelectAll}
+                    onToggleSelectAll={() => {
+                      const visibleIds = visibleDispatches.map(d => d.id);
+                      const allSelected =
+                        visibleIds.length > 0 && visibleIds.every(id => selectedIds.includes(id));
+                      setSelectedIds(allSelected ? [] : visibleIds);
+                    }}
                   />
                 </div>
                 <div className="md:hidden">
@@ -946,6 +980,124 @@ export const AdminDashboard: React.FC = () => {
         message={confirmModal.message}
         confirmText={confirmModal.confirmText}
       />
+
+      {/* Bulk Delete Confirmation Modal */}
+      {isBulkDeleteModalOpen && (() => {
+        const picked = visibleDispatches.filter(d => selectedIds.includes(d.id));
+        const isSelectingAll =
+          visibleDispatches.length > 0 && picked.length === visibleDispatches.length;
+        const previewList = picked.slice(0, 5);
+        const remainingCount = Math.max(0, picked.length - previewList.length);
+
+        const handleConfirmBulkDelete = async () => {
+          if (picked.length === 0 || isBulkDeleting) return;
+          setIsBulkDeleting(true);
+          try {
+            const res = await apiClient.bulkDeleteDispatches(
+              picked.map(d => d.id),
+              bulkDeleteHard
+            );
+            setIsBulkDeleteModalOpen(false);
+            setSelectedIds([]);
+            await reloadDispatches();
+            showToast(
+              res?.message || `Đã xóa thành công ${res?.deletedCount ?? picked.length} công văn`,
+              'success'
+            );
+          } catch (err: any) {
+            showToast(err?.message || 'Lỗi khi xóa hàng loạt công văn', 'error');
+          } finally {
+            setIsBulkDeleting(false);
+          }
+        };
+
+        return (
+          <div className="fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-fadeIn">
+              <div className="px-5 py-4 bg-rose-50 border-b border-rose-100 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-rose-900">
+                    Xác nhận xóa {picked.length} công văn đã chọn
+                  </h3>
+                  <p className="text-xs text-rose-700 mt-0.5">
+                    {isSelectingAll
+                      ? 'Cảnh báo: Bạn đang chọn XÓA TOÀN BỘ danh sách đang hiển thị!'
+                      : 'Vui lòng kiểm tra kỹ trước khi xác nhận xóa.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Danh sách công văn sẽ xóa ({picked.length}):
+                  </p>
+                  <ul className="space-y-1 text-xs text-slate-700">
+                    {previewList.map(item => (
+                      <li key={item.id} className="flex items-center gap-2 truncate">
+                        <span className="font-mono font-bold text-rose-700 shrink-0">
+                          {item.soCongVan || '(Không số)'}
+                        </span>
+                        <span className="truncate text-slate-600">— {item.tenCongVan}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {remainingCount > 0 && (
+                    <p className="text-xs font-semibold text-slate-500 pt-1">
+                      ...và {remainingCount} công văn khác
+                    </p>
+                  )}
+                </div>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/70 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bulkDeleteHard}
+                    onChange={e => setBulkDeleteHard(e.target.checked)}
+                    disabled={isBulkDeleting}
+                    className="mt-0.5 w-4 h-4 rounded border-amber-400 text-rose-600 focus:ring-rose-500"
+                  />
+                  <div className="text-xs">
+                    <span className="font-bold text-amber-900 block">
+                      Xóa vĩnh viễn khỏi CSDL (Hard Delete)
+                    </span>
+                    <span className="text-amber-800">
+                      Mặc định bỏ tick sẽ xóa mềm an toàn. Nếu tick ô này, toàn bộ lịch sử & tệp đính kèm sẽ bị xóa vĩnh viễn và không thể khôi phục.
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={isBulkDeleting}
+                  onClick={() => setIsBulkDeleteModalOpen(false)}
+                  className="h-9 px-4 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="button"
+                  disabled={isBulkDeleting || picked.length === 0}
+                  onClick={handleConfirmBulkDelete}
+                  className="h-9 px-4 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {isBulkDeleting
+                    ? 'Đang xóa...'
+                    : bulkDeleteHard
+                      ? `Xóa vĩnh viễn (${picked.length})`
+                      : `Xác nhận xóa (${picked.length})`}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Mobile Bottom Navigation Bar — thao tác 1 tay cực nhanh cho Admin */}
       <nav

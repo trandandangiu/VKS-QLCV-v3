@@ -86,11 +86,20 @@ export interface ReconciledExistingItem {
   action: 'UPDATE' | 'SKIP' | 'APPEND'; // user can toggle per item or bulk
 }
 
+export interface InFileDuplicateItem {
+  rowIndex: number;
+  soCongVan: string;
+  tenCongVan: string;
+  donViBanHanh: string;
+  year: string;
+}
+
 export interface ExcelImportAnalysis {
   fileName: string;
   totalRowsParsed: number;
   newItems: Dispatch[];
   existingMatches: ReconciledExistingItem[];
+  inFileDuplicates?: InFileDuplicateItem[];
   unrecognizedColumns: string[];
   detectedColumns: { excelHeader: string; mappedField: string }[];
 }

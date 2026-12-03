@@ -1,8 +1,7 @@
 // frontend/src/services/apiClient.ts
 import { Dispatch } from '../types/dispatch';
 import { User, LoginResponse, VTDashboardStatsResponse } from '../types/auth';
-
-const API_BASE = '/api';
+import { API_BASE } from '../config/env';
 
 // Token keys
 const TOKEN_KEY = 'access_token';
@@ -322,6 +321,15 @@ export const apiClient = {
       { method: 'DELETE' }
     );
     return !!data.success;
+  },
+  async bulkDeleteDispatches(
+    ids: string[],
+    hard: boolean = false
+  ): Promise<{ success: boolean; deletedCount: number; skippedCount?: number; message?: string }> {
+    return await request('/dispatches/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids, hard }),
+    });
   },
   async reopenDispatch(
     id: string,
